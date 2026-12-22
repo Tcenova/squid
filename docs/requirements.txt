@@ -1,0 +1,3 @@
+# Python packages for tools/doc_figures.py. matplotlib is pinned so that the
+# SVG figures come out byte-identical and CI can check they are current.
+matplotlib==3.11.2

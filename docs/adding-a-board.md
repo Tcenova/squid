@@ -10,9 +10,8 @@ board:
 | Panel timing and waveform | `src/core/panels.c`, `third_party/` | per panel |
 | Power, output enable, pins, bus packing | a board file | yes |
 
-The Metalio E-Ink4-Plus board (`include/squid/boards/squid_board_metalio_plus.h`,
-`src/esp/board_metalio_plus.c`) is the reference for everything below. It is
-the only board tested so far.
+The board file in `include/squid/boards/` and `src/esp/board_*.c` is a
+working example of everything below. It is the only board tested so far.
 
 ## What a board provides
 
@@ -33,7 +32,7 @@ new preset derives without errors, like the ones in `test/test_timing.c`.
 
 A `squid_scan_pins_t` (`include/squid/squid_scan.h`): data lines D0 first, then
 XCL, XLE, XSTL, SPV and CKV. Data lines on the chip's direct LCD pads (on the
-ESP32-S31, GPIO8..15, which the Plus uses) bypass the GPIO matrix; other pins
+ESP32-S31, GPIO8..15) bypass the GPIO matrix; other pins
 are routed through it.
 
 ### 3. Bus packing
@@ -60,26 +59,27 @@ The safe order of one update is in the header comment of `squid_board.h`.
 
 ### 5. A waveform
 
-Waveform tables belong to a panel's film, not to a board: the Metalio tables
-in `third_party/metalio_waveforms` are for the Plus glass (E0470A14_AF). Another
-panel needs its own tables, ideally from the panel or board maker. squid does
-not derive tables.
+Waveform tables belong to a panel's film, not to a board: each set of tables
+in `third_party/` is for the panel its `PROVENANCE.md` names. Another panel
+needs its own tables, ideally from the panel or board maker. squid does not
+derive tables.
 
 ## Safety rules for the power code
 
 A panel left powered while nothing scans it sits at a DC voltage, which can
-damage it. The Plus board guards against this in four ways. A new board should
-do the same:
+damage it. The included board file guards against this in four ways. A new
+board should do the same:
 
-- **Switch the power chip off when the board is created.** On the Plus the
-  port expander keeps its outputs through an ESP32 reset, so a crash while
-  powered would otherwise leave the rails on with no scan.
+- **Switch the power chip off when the board is created.** If the power
+  chip's control lines keep their state through an ESP32 reset (an I/O
+  expander does), a crash while powered would otherwise leave the rails on
+  with no scan.
 - **A power-on time limit.** A timer powers the panel off if it stays on
   longer than `power_on_limit_ms`, in case the display layer never does.
-- **Outputs off before the rails drop.** The Plus waits at least 12 µs
-  (E0470A14-AF datasheet, section 6.1). Use your panel's figure.
-- **Power off on any error.** That includes a failed power-on: the Plus retries
-  a full power cycle up to three times, then stays off.
+- **Outputs off before the rails drop**, for at least the time the panel's
+  datasheet gives.
+- **Power off on any error.** That includes a failed power-on: the included
+  board file retries a full power cycle up to three times, then stays off.
 
 For a TPS65185 power chip, use `include/squid/squid_tps65185.h`. It reaches
 the chip through two register functions, so it works over ESP-IDF I2C

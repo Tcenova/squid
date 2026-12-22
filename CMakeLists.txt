@@ -110,3 +110,11 @@ target_link_libraries(waveform_report PRIVATE squid squid_waveforms)
 target_include_directories(waveform_report PRIVATE third_party/epdiy_waveforms/include
                                                    third_party/metalio_waveforms/include
                                                    third_party/metalio_waveforms)
+
+# The data behind the figures in docs/figures, from squid's own timing,
+# waveforms and engine (host only). tools/doc_figures.py draws them:
+#   ./build/doc_data docs/figures/figure_data.json && python3 tools/doc_figures.py
+add_executable(doc_data tools/doc_data.c)
+target_link_libraries(doc_data PRIVATE squid squid_waveforms)
+target_include_directories(doc_data PRIVATE third_party/metalio_waveforms/include)
+target_compile_options(doc_data PRIVATE ${SQUID_STRICT_WARNINGS})

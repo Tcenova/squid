@@ -4,8 +4,8 @@
 
 Raw-parallel e-paper scan driver for the ESP32-S31 (ESP-IDF), designed to keep
 the CPU out of the scan timing: frames are rendered ahead and scanned by
-LCD_CAM + DMA, with the gate clock from MCPWM. Written for the ESP32-S3 too,
-but untested there (see below).
+LCD_CAM + DMA, with the gate clock from MCPWM. The portable core also builds
+for the ESP32-S3, but the scan backend does not exist there yet (see below).
 C prefix: `squid_` (macros `SQUID_`).
 
 **Status:** runs on the Metalio E-Ink4-Plus (ESP32-S31) as the display driver
@@ -17,7 +17,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (ED047TC2-class panel, TPS65185 power chip). |
-| ESP32-S3 | **Untested.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1), but none has ever run on one, and there is no ESP32-S3 board file yet. |
+| ESP32-S3 | **Not supported yet.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1), but the scan backend is ESP32-S31 only: on other targets it is a stub that returns `SQUID_ERR_ARG`. The vector kernels are S31 instructions too, so the S3 uses the plain C kernels. Nothing has run on an S3, and there is no S3 board file. |
 
 ## Layout
 
@@ -35,8 +35,9 @@ calibration.
 | `benchmarks/host_render/` | render cost on the host (ratios between versions, not target numbers) |
 | `benchmarks/kernels/` | on-target check and timing of the row kernels (ESP32-S31) |
 | `tools/waveform_report.c` | prints what a waveform table does to each grey level |
-| `docs/` | guides: [adding a board](docs/adding-a-board.md) |
-| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums |
+| `tools/doc_data.c`, `tools/doc_figures.py` | generate the figures in `docs/figures/` from squid's own code |
+| `docs/` | [how squid works](docs/architecture.md), [hardware accelerators](docs/hardware.md), [adding a board](docs/adding-a-board.md) |
+| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums, documentation figures up to date |
 
 ## Build and test on a PC
 

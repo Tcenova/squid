@@ -1,5 +1,6 @@
 # Host build and unit tests, plus a check that the vendored waveform files
-# are unmodified. The ESP-IDF builds are not run here.
+# are unmodified and the documentation figures are current. The ESP-IDF builds
+# are not run here.
 name: host tests
 
 on:
@@ -33,3 +34,15 @@ jobs:
 
       - name: Simulator example runs
         run: ./build/examples/host_sim/squid_host_sim out
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Documentation figures match the code
+        run: |
+          pip install -r docs/requirements.txt
+          ./build/doc_data docs/figures/figure_data.json
+          python3 tools/doc_figures.py
+          git diff --exit-code docs/figures || {
+            echo "docs/figures is out of date: regenerate it (see docs/architecture.md)"; exit 1; }
