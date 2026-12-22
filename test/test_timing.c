@@ -1,0 +1,119 @@
+/*
+ * squid tests: scan timing model (src/core/timing.c, src/core/panels.c).
+ * Expected numbers are worked out by hand in the comments.
+ * SPDX-License-Identifier: MIT
+ */
+#include <string.h>
+
+#include "squid/squid_timing.h"
+#include "test_framework.h"
+
+#define ESP32S31_LCD_CLOCK_HZ 160000000u
+
+/*
+ * Metalio glass, 20 MHz pixel clock:
+ *   data = 1216 px * 2 bits / 8 = 304 clocks
+ *   XLE 9 + back porch 4 + data 304 = 317 clocks (15.85 µs) + dummy 10 = 327
+ *   epdiy rounding: (327 - 1) / 20 MHz = 16.3 µs -> 16, + 1 = 17 µs = 340 clocks
+ *   CKV high: 15.85 µs rounded up to 100 ns = 15.9 µs, low 1.1 µs
+ *   lines: 684 + 2 lead-in + 5 trailing = 691; frame 691 * 17 µs = 11.747 ms
+ * These match freeink-epdiy's LCD driver on this panel (17 µs lines, ~85 Hz).
+ */
+static void test_metalio_panel_timing(void) {
+    squid_scan_timing_t timing;
+    squid_timing_report_t report;
+    CHECK_EQUAL_INT(SQUID_OK, squid_timing_derive(&squid_panel_ED047TC2_1216, ESP32S31_LCD_CLOCK_HZ,
+                                              &timing, &report));
+    CHECK_EQUAL_INT(0, report.issue_count);
+    CHECK_EQUAL_INT(20000000, timing.pixel_clock_hz);
+    CHECK_EQUAL_INT(304, timing.data_clocks);
+    CHECK_EQUAL_INT(340, timing.line_clocks);
+    CHECK_EQUAL_INT(23, timing.front_porch_clocks);
+    CHECK_EQUAL_INT(17000, timing.line_ns);
+    CHECK_EQUAL_INT(15900, timing.gate_clock_high_ns);
+    CHECK_EQUAL_INT(1100, timing.gate_clock_low_ns);
+    CHECK_EQUAL_INT(692, timing.frame_lines); /* 3 lead-in + 684 rows + 5 trailing */
+    CHECK_EQUAL_INT(11764, timing.frame_us);
+    CHECK_EQUAL_INT(85005, timing.frame_rate_millihertz);
+}
+
+/*
+ * ED047TC1, 20 MHz: data 240 clocks, 263 clocks unstretched (13.15 µs),
+ * 546 lines. The datasheet caps refresh at 85 Hz, so the line is stretched:
+ *   shortest line = ceil(1e9 / (85 * 546)) = 21547 ns -> 431 clocks = 21550 ns
+ *   CKV high: XLE + porch + data = 253 clocks = 12.65 µs -> 12.7 µs
+ *   frame rate = 1e12 mHz / (546 * 21550) = 84988.5 mHz, truncated to 84988
+ */
+static void test_ed047tc1_is_stretched_to_its_frame_rate_limit(void) {
+    squid_scan_timing_t timing;
+    squid_timing_report_t report;
+    CHECK_EQUAL_INT(SQUID_OK, squid_timing_derive(&squid_panel_ED047TC1, ESP32S31_LCD_CLOCK_HZ, &timing,
+                                              &report));
+    CHECK_EQUAL_INT(0, report.issue_count);
+    CHECK_EQUAL_INT(240, timing.data_clocks);
+    CHECK_EQUAL_INT(546, timing.frame_lines);
+    CHECK_EQUAL_INT(431, timing.line_clocks);
+    CHECK_EQUAL_INT(21550, timing.line_ns);
+    CHECK_EQUAL_INT(12700, timing.gate_clock_high_ns);
+    CHECK_EQUAL_INT(84988, timing.frame_rate_millihertz);
+}
+
+static bool report_mentions(const squid_timing_report_t* report, const char* fragment) {
+    for (int issue_index = 0; issue_index < report->issue_count; issue_index++) {
+        if (strstr(report->issues[issue_index], fragment)) return true;
+    }
+    return false;
+}
+
+/* 80 MHz on ED047TC1 breaks two limits: XCL max 60 MHz, and 9 clocks of XLE
+ * at 80 MHz is 112 ns, below the 300 ns minimum. */
+static void test_violations_are_reported(void) {
+    squid_panel_timing_t too_fast = squid_panel_ED047TC1;
+    too_fast.pixel_clock_hz = 80000000;
+    squid_scan_timing_t timing;
+    squid_timing_report_t report;
+    CHECK_EQUAL_INT(SQUID_ERR_TIMING,
+                    squid_timing_derive(&too_fast, ESP32S31_LCD_CLOCK_HZ, &timing, &report));
+    CHECK(report_mentions(&report, "XCL above"));
+    CHECK(report_mentions(&report, "XLE pulse shorter"));
+}
+
+static void test_short_line_breaks_gate_clock_low_minimum(void) {
+    squid_panel_timing_t no_room = squid_panel_ED047TC2_1216;
+    no_room.round_line_to_whole_us = false; /* 327 clocks: 0.5 µs after the data */
+    squid_scan_timing_t timing;
+    squid_timing_report_t report;
+    CHECK_EQUAL_INT(SQUID_ERR_TIMING,
+                    squid_timing_derive(&no_room, ESP32S31_LCD_CLOCK_HZ, &timing, &report));
+    CHECK(report_mentions(&report, "CKV falls before the data window ends"));
+}
+
+static void test_pixel_clock_is_never_faster_than_requested(void) {
+    squid_panel_timing_t panel = squid_panel_ED047TC2_1216;
+    panel.pixel_clock_hz = 22000000; /* 160 / 22 = 7.27 -> divider 8 -> 20 MHz */
+    squid_scan_timing_t timing;
+    squid_timing_derive(&panel, ESP32S31_LCD_CLOCK_HZ, &timing, NULL);
+    CHECK_EQUAL_INT(20000000, timing.pixel_clock_hz);
+
+    squid_timing_derive(&squid_panel_ED047TC2_1216, 240000000u, &timing, NULL); /* divider 12 */
+    CHECK_EQUAL_INT(20000000, timing.pixel_clock_hz);
+}
+
+static void test_rejects_bad_arguments(void) {
+    squid_panel_timing_t panel = squid_panel_ED047TC2_1216;
+    squid_scan_timing_t timing;
+    panel.bus_width_bits = 12;
+    CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_timing_derive(&panel, ESP32S31_LCD_CLOCK_HZ, &timing, NULL));
+    CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_timing_derive(&squid_panel_ED047TC1, 0, &timing, NULL));
+}
+
+int main(void) {
+    printf("test_timing\n");
+    RUN_TEST(test_metalio_panel_timing);
+    RUN_TEST(test_ed047tc1_is_stretched_to_its_frame_rate_limit);
+    RUN_TEST(test_violations_are_reported);
+    RUN_TEST(test_short_line_breaks_gate_clock_low_minimum);
+    RUN_TEST(test_pixel_clock_is_never_faster_than_requested);
+    RUN_TEST(test_rejects_bad_arguments);
+    return test_summary();
+}

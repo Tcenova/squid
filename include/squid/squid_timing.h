@@ -1,0 +1,97 @@
+/*
+ * squid: scan timing model.
+ *
+ * A panel is described with datasheet-style numbers (squid_panel_timing_t).
+ * squid_timing_derive() turns them into the line and frame timing that the scan
+ * backend programs, and checks every limit it knows. It is pure arithmetic, so
+ * it runs in the host tests.
+ *
+ * Peripheral mapping (LCD_CAM in RGB mode):
+ *   pixel clock (PCLK) -> XCL      HSYNC -> XLE      DE -> XSTL
+ *   VSYNC -> SPV                   CKV from an MCPWM timer re-synced to HSYNC
+ *
+ * One line, in pixel clocks:
+ *   | latch enable (XLE) | back porch | data (XSTL low) | front porch (dummy + padding) |
+ * CKV is high for gate_clock_high_ns (at least until the data window ends)
+ * and low for gate_clock_low_ns per line. The scan backend places the low
+ * part around XLE, so the gate is off while the source outputs change (see
+ * squid_scan.h); this model only fixes the two durations.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#pragma once
+
+#include "squid_types.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct {
+    const char* name;
+    uint16_t width;       /* pixels per row along the source drivers */
+    uint16_t height;      /* rows (gate lines) */
+    uint8_t bus_width_bits; /* data bus width: 8 or 16 */
+
+    /* Horizontal timing, in pixel clocks. */
+    uint32_t pixel_clock_hz;      /* requested XCL frequency */
+    uint16_t latch_enable_clocks; /* XLE high time */
+    uint16_t back_porch_clocks;   /* from the end of XLE to the first data clock */
+    uint16_t dummy_clocks;        /* extra clocks after the data, before the next XLE */
+    bool round_line_to_whole_us;  /* round the line period up to whole microseconds,
+                                     as epdiy does (its gate-clock generator counts µs) */
+
+    /* Vertical timing, in lines. */
+    uint8_t lead_in_lines;  /* lines from SPV to the first data row */
+    uint8_t trailing_lines; /* extra CKV pulses after the last row */
+
+    /* Panel limits. 0 means unknown, and the check is skipped. */
+    uint32_t max_pixel_clock_hz;
+    uint16_t min_latch_enable_ns;
+    uint16_t min_gate_clock_high_ns;
+    uint16_t min_gate_clock_low_ns;
+    uint32_t max_gate_clock_hz;
+    uint16_t max_frame_rate_hz; /* the line is stretched until the frame rate is within this */
+} squid_panel_timing_t;
+
+typedef struct {
+    uint32_t pixel_clock_hz; /* achieved frequency, after the integer clock divider */
+    uint32_t data_clocks;    /* clocks per row of pixel data */
+    uint32_t latch_enable_clocks;
+    uint32_t back_porch_clocks;
+    uint32_t front_porch_clocks; /* everything after the data window */
+    uint32_t line_clocks;
+    uint32_t line_ns;
+    uint32_t gate_clock_high_ns;
+    uint32_t gate_clock_low_ns;
+    uint32_t frame_lines; /* lead-in + rows + trailing lines */
+    uint32_t frame_us;
+    uint32_t frame_rate_millihertz;
+} squid_scan_timing_t;
+
+#define SQUID_TIMING_MAX_ISSUES 8
+
+/* Human-readable descriptions of every limit the derived timing violates. */
+typedef struct {
+    int issue_count;
+    const char* issues[SQUID_TIMING_MAX_ISSUES];
+} squid_timing_report_t;
+
+/*
+ * peripheral_clock_hz: the clock feeding the LCD peripheral (for example
+ * 160 MHz on the ESP32-S31). The divider is an integer, so the achieved pixel
+ * clock is peripheral_clock_hz / ceil(peripheral_clock_hz / requested): never
+ * faster than requested.
+ * Returns SQUID_ERR_TIMING when a limit is violated; `report_out` (may be NULL)
+ * then lists the problems. `timing_out` is filled in either case.
+ */
+squid_err_t squid_timing_derive(const squid_panel_timing_t* panel, uint32_t peripheral_clock_hz,
+                            squid_scan_timing_t* timing_out, squid_timing_report_t* report_out);
+
+/* Panel presets. The source of every number is documented in src/core/panels.c. */
+extern const squid_panel_timing_t squid_panel_ED047TC2_1216; /* Metalio E-Ink4-Plus glass */
+extern const squid_panel_timing_t squid_panel_ED047TC1;      /* 960 x 540, from its datasheet */
+
+#ifdef __cplusplus
+}
+#endif

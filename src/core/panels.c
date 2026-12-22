@@ -1,0 +1,72 @@
+/*
+ * squid: panel timing presets.
+ *
+ * Every number says where it came from. "code" means read out of working
+ * driver code, not a datasheet; treat those as known-good values, not limits.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#include "squid/squid_timing.h"
+
+/*
+ * Metalio E-Ink4-Plus glass: ED047TC2-class, 1216 x 684, 8-bit bus. The vendor
+ * calls it both ED047TC2_1216 and E0470A14_AF (same timing, different waveform).
+ * No datasheet available. Sources (all "code"):
+ *   - Metalio-E-INK4-Plus main/boards/common/display/epdiy/panel/epd_board_adapter.c
+ *     (pixel_clock 20 MHz, le_high_time 9, line_front_porch 4,
+ *      dummy_clocks_after_data 10 "E0470A14-AF section 6.3.1")
+ *   - freeink-epdiy src/output_lcd/lcd_driver.c (line rounded to whole µs,
+ *     CKV high to the data-window end, >= 1 µs high and low "E0470A14-AF",
+ *     STV low for one CKV then data, CKV runs lines + 5)
+ * Result: 340-clock (17 µs) lines, CKV 15.9 µs high / 1.1 µs low, ~85 Hz.
+ * max_frame_rate_hz is unknown for this glass, so it is not enforced.
+ */
+const squid_panel_timing_t squid_panel_ED047TC2_1216 = {
+    .name = "ED047TC2_1216 (Metalio E-Ink4-Plus)",
+    .width = 1216,
+    .height = 684,
+    .bus_width_bits = 8,
+    .pixel_clock_hz = 20000000,
+    .latch_enable_clocks = 9,
+    .back_porch_clocks = 4,
+    .dummy_clocks = 10,
+    .round_line_to_whole_us = true,
+    /* SPV line + 2 hold lines: row 0 is latched by the 5th CKV pulse, when
+     * the first gate line turns on (ED047TC1 datasheet: "After 5CKV, gate
+     * line is on"; freeink also runs 5 CKV pulses ahead of the first row). */
+    .lead_in_lines = 3,
+    .trailing_lines = 5, /* code: "lines + 5" CKV pulses */
+    .max_pixel_clock_hz = 0,
+    .min_latch_enable_ns = 0,
+    .min_gate_clock_high_ns = 1000,
+    .min_gate_clock_low_ns = 1000,
+    .max_gate_clock_hz = 0,
+    .max_frame_rate_hz = 0,
+};
+
+/*
+ * ED047TC1, 960 x 540, 8-bit bus. Source: E Ink ED047TC1 technical
+ * specification v1.0 (panel_pdfs/ED047TC1.pdf), section 6-3 AC characteristics:
+ * tcy >= 16.67 ns (60 MHz), XLE >= 300 ns, CKV <= 200 kHz with >= 0.5 µs
+ * high and low, refresh <= 85 Hz, first gate line on after 5 CKV.
+ * Horizontal porches are borrowed from the Metalio values (not in the datasheet).
+ */
+const squid_panel_timing_t squid_panel_ED047TC1 = {
+    .name = "ED047TC1",
+    .width = 960,
+    .height = 540,
+    .bus_width_bits = 8,
+    .pixel_clock_hz = 20000000,
+    .latch_enable_clocks = 9,
+    .back_porch_clocks = 4,
+    .dummy_clocks = 10,
+    .round_line_to_whole_us = false,
+    .lead_in_lines = 5,
+    .trailing_lines = 1,
+    .max_pixel_clock_hz = 60000000,
+    .min_latch_enable_ns = 300,
+    .min_gate_clock_high_ns = 500,
+    .min_gate_clock_low_ns = 500,
+    .max_gate_clock_hz = 200000,
+    .max_frame_rate_hz = 85,
+};

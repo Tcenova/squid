@@ -1,0 +1,5 @@
+# ESP-IDF component manifest.
+description: "squid: raw-parallel e-paper scan driver for ESP32-S31 (ESP32-S3 untested)"
+license: "MIT"
+dependencies:
+  idf: ">=5.5"

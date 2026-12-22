@@ -1,0 +1,12 @@
+build/
+out/
+build-release/
+examples/*/build/
+examples/*/sdkconfig
+examples/*/sdkconfig.old
+examples/*/dependencies.lock
+benchmarks/*/build/
+benchmarks/*/sdkconfig
+benchmarks/*/sdkconfig.old
+benchmarks/*/dependencies.lock
+__pycache__/

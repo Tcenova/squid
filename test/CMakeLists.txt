@@ -1,0 +1,38 @@
+# squid host unit tests. Each test_*.c is its own executable and ctest entry.
+# SPDX-License-Identifier: MIT
+
+add_library(squid_test_support STATIC test_waveforms.c)
+target_link_libraries(squid_test_support PUBLIC squid squid_waveforms)
+
+set(SQUID_TESTS
+    test_waveform
+    test_pixels
+    test_plan
+    test_engine
+    test_timing
+    test_sim_output
+    test_vcom
+)
+
+foreach(test_name IN LISTS SQUID_TESTS)
+    add_executable(${test_name} ${test_name}.c)
+    target_link_libraries(${test_name} PRIVATE squid_test_support squid_sim)
+    target_compile_options(${test_name} PRIVATE -Wall -Wextra -Wshadow)
+    target_compile_definitions(${test_name} PRIVATE TEST_OUTPUT_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+    add_test(NAME ${test_name} COMMAND ${test_name})
+endforeach()
+
+# The same kernel and engine tests, built against a copy of the core that runs
+# the ESP32-S31 vector kernel on its C instruction model (src/core/pie_ops.h).
+add_library(squid_pie_model STATIC ${SQUID_CORE_SOURCES_ABSOLUTE})
+target_include_directories(squid_pie_model PUBLIC ${SQUID_PUBLIC_INCLUDE_DIRS_ABSOLUTE})
+target_compile_definitions(squid_pie_model PRIVATE SQUID_USE_PIE_MODEL)
+add_library(squid_sim_pie_model STATIC ${SQUID_SIM_SOURCES_ABSOLUTE})
+target_link_libraries(squid_sim_pie_model PUBLIC squid_pie_model)
+
+foreach(test_name IN ITEMS test_pixels test_engine)
+    add_executable(${test_name}_pie_model ${test_name}.c test_waveforms.c)
+    target_link_libraries(${test_name}_pie_model PRIVATE squid_sim_pie_model squid_waveforms)
+    target_compile_options(${test_name}_pie_model PRIVATE -Wall -Wextra -Wshadow)
+    add_test(NAME ${test_name}_pie_model COMMAND ${test_name}_pie_model)
+endforeach()
