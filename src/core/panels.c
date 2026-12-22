@@ -46,7 +46,7 @@ const squid_panel_timing_t squid_panel_ED047TC2_1216 = {
 
 /*
  * ED047TC1, 960 x 540, 8-bit bus. Source: E Ink ED047TC1 technical
- * specification v1.0 (panel_pdfs/ED047TC1.pdf), section 6-3 AC characteristics:
+ * specification v1.0, section 6-3 AC characteristics:
  * tcy >= 16.67 ns (60 MHz), XLE >= 300 ns, CKV <= 200 kHz with >= 0.5 µs
  * high and low, refresh <= 85 Hz, first gate line on after 5 CKV.
  * Horizontal porches are borrowed from the Metalio values (not in the datasheet).
