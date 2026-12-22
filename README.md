@@ -35,6 +35,7 @@ calibration.
 | `benchmarks/host_render/` | render cost on the host (ratios between versions, not target numbers) |
 | `benchmarks/kernels/` | on-target check and timing of the row kernels (ESP32-S31) |
 | `tools/waveform_report.c` | prints what a waveform table does to each grey level |
+| `docs/` | guides: [adding a board](docs/adding-a-board.md) |
 
 ## Build and test on a PC
 
@@ -52,6 +53,102 @@ ctest --test-dir build --output-on-failure
 . ~/esp/esp-idf-v6.1/export.sh
 idf.py -C examples/first_light set-target esp32s31 build flash monitor
 ```
+
+## Using squid
+
+A minimal display layer on the Metalio E-Ink4-Plus, condensed from
+`examples/first_light` (error handling left out for brevity). Every call
+returns a `squid_err_t`; check them in real code.
+
+**Setup, once:**
+
+```c
+#include "esp_heap_caps.h"
+#include "squid/boards/squid_board_metalio_plus.h"
+#include "squid/squid_engine.h"
+#include "squid/squid_metalio_waveforms.h"
+#include "squid/squid_scan.h"
+
+static squid_board_ops_t power;
+static squid_scan_t* scan;
+static squid_engine_t* engine;
+
+void display_setup(void) {
+    /* Board: switches the power chip off at once and arms a power-on time limit.
+     * VCOM is per panel: measure it (squid_metalio_plus_calibrate_vcom) and store it. */
+    squid_metalio_plus_config_t board_config = {.vcom_millivolts = 2020};
+    squid_metalio_plus_t* board;
+    squid_metalio_plus_create(&board_config, &board);
+    power = squid_metalio_plus_board_ops(board);
+
+    /* Scan: LCD_CAM and DMA send the rows, MCPWM makes the gate clock. */
+    const squid_panel_timing_t* panel = squid_metalio_plus_panel();
+    squid_scan_config_t scan_config = {
+        .panel = panel,
+        .pins = squid_metalio_plus_scan_pins(),
+        .rows_may_be_in_external_memory = true,
+    };
+    squid_scan_create(&scan_config, &scan);
+
+    /* Engine, with its large buffers in PSRAM. */
+    size_t pixels = (size_t)panel->width * panel->height;
+    squid_engine_config_t engine_config = {
+        .width = panel->width,
+        .height = panel->height,
+        .packing = SQUID_METALIO_PLUS_PACKING,
+        .use_transition_buffer = true,
+        .frame_buffer_count = 3, /* render ahead while a frame scans */
+        .glass_state_buffer = heap_caps_aligned_alloc(16, pixels / 2, MALLOC_CAP_SPIRAM),
+        .frame_buffer = heap_caps_aligned_alloc(16, 3 * pixels / 4, MALLOC_CAP_SPIRAM),
+        .transition_buffer = heap_caps_aligned_alloc(16, pixels, MALLOC_CAP_SPIRAM),
+    };
+    squid_engine_create(&engine_config, &engine);
+    squid_metalio_waveforms_init();
+
+    /* What the glass shows at boot is unknown: assume black, so the first
+     * update (with SQUID_UPDATE_DRIVE_ALL_PIXELS) drives every pixel. */
+    squid_engine_fill_glass_state(engine, SQUID_LEVEL_BLACK);
+}
+```
+
+**One update:** images are 4-bit, `width / 2 * height` bytes, 0 = black,
+15 = white.
+
+```c
+squid_err_t display_show(const uint8_t* image, int mode, unsigned flags) {
+    squid_err_t result = power.power_on(power.context); /* powers off again if it fails */
+    if (result != SQUID_OK) return result;
+    power.set_output_enable(power.context, true);
+
+    squid_frame_sink_t sink = squid_scan_sink(scan);
+    squid_update_request_t request = {
+        .target_image = image,
+        .waveform = squid_waveform_metalio(),
+        .mode = mode,              /* SQUID_MODE_GC16 (16 greys) or SQUID_MODE_DU (fast, black and white) */
+        .temperature_celsius = 25, /* measure it if the board can: it picks the table */
+        .flags = flags,            /* 0: only changed pixels are driven */
+    };
+    squid_update_stats_t stats;
+    result = squid_engine_update(engine, &request, &sink, &stats);
+    /* A power fault during the update means the panel was driven wrongly. */
+    if (result == SQUID_OK) result = power.check_power(power.context);
+
+    power.set_output_enable(power.context, false);
+    power.power_off(power.context);
+    return result;
+}
+```
+
+If an update fails, the panel may show neither the old image nor the new one
+(`stats.frames_scanned` says whether anything reached it). Make the next
+update a GC16 with `SQUID_UPDATE_DRIVE_ALL_PIXELS`.
+
+A display layer that updates often can keep the panel powered between updates
+(powering on takes about 85 ms on the Plus), as long as it powers off after a
+short idle time and calls `check_power` before each update. A panel must never
+stay powered without being scanned for long.
+
+To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 
 ## How an update works
 
