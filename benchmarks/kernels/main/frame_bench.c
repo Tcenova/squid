@@ -28,6 +28,7 @@
 #include "squid/squid_pixels.h"
 #include "squid_metalio_tables.h"
 #include "sdkconfig.h"
+#include "soc/soc_caps.h"
 
 #define PANEL_WIDTH 1216
 #define PANEL_HEIGHT 684
@@ -238,6 +239,33 @@ static int64_t time_dma_copy(async_memcpy_handle_t copier, const uint8_t* source
     return esp_timer_get_time() - start;
 }
 
+/*
+ * Installs a DMA copier on one GDMA bus: 0 = AXI, 1 = AHB. The ESP32-S31's
+ * AXI GDMA reaches PSRAM at full speed; the ESP32-S3 has only AHB GDMA, so
+ * there AXI reports ESP_ERR_NOT_SUPPORTED.
+ */
+static esp_err_t install_copier_on_bus(int bus, const async_memcpy_config_t* config,
+                                       async_memcpy_handle_t* copier_out) {
+    if (bus == 1) return esp_async_memcpy_install_gdma_ahb(config, copier_out);
+#if SOC_AXI_GDMA_SUPPORTED
+    return esp_async_memcpy_install_gdma_axi(config, copier_out);
+#else
+    (void)config;
+    (void)copier_out;
+    return ESP_ERR_NOT_SUPPORTED;
+#endif
+}
+
+/* The fastest bus the chip has: AXI where there is one, else AHB. */
+static esp_err_t install_fastest_copier(const async_memcpy_config_t* config,
+                                        async_memcpy_handle_t* copier_out) {
+#if SOC_AXI_GDMA_SUPPORTED
+    return install_copier_on_bus(0, config, copier_out);
+#else
+    return install_copier_on_bus(1, config, copier_out);
+#endif
+}
+
 static void measure_dma_copy(const uint8_t* source_psram) {
     uint8_t* internal_ring =
         heap_caps_aligned_alloc(64, 2 * DMA_CHUNK_BYTES, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
@@ -248,8 +276,7 @@ static void measure_dma_copy(const uint8_t* source_psram) {
         config.backlog = 8;
         config.dma_burst_size = bus == 0 ? 64 : 32;
         async_memcpy_handle_t copier = NULL;
-        esp_err_t result = bus == 0 ? esp_async_memcpy_install_gdma_axi(&config, &copier)
-                                    : esp_async_memcpy_install_gdma_ahb(&config, &copier);
+        esp_err_t result = install_copier_on_bus(bus, &config, &copier);
         if (result != ESP_OK) {
             printf("  DMA copy (%s): install failed: %s\n", bus == 0 ? "AXI" : "AHB",
                    esp_err_to_name(result));
@@ -389,7 +416,7 @@ static void measure_pipelined_frames(const squid_phase_tables_t* tables, const u
     config.backlog = BAND_SLOTS + 1;
     config.dma_burst_size = 64;
     async_memcpy_handle_t copier = NULL;
-    if (!band_ring || esp_async_memcpy_install_gdma_axi(&config, &copier) != ESP_OK) {
+    if (!band_ring || install_fastest_copier(&config, &copier) != ESP_OK) {
         printf("  pipelined: setup failed\n");
         heap_caps_free(band_ring);
         return;
@@ -417,7 +444,7 @@ static void measure_pipelined_frames(const squid_phase_tables_t* tables, const u
     uint8_t* output_ring = heap_caps_aligned_alloc(64, BAND_SLOTS * OUTPUT_BAND_BYTES,
                                                    MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
     async_memcpy_handle_t writer = NULL;
-    if (output_ring && esp_async_memcpy_install_gdma_axi(&config, &writer) == ESP_OK) {
+    if (output_ring && install_fastest_copier(&config, &writer) == ESP_OK) {
         int64_t both_ways = 0;
         memset(frame_psram, 0, FRAME_BYTES);
         for (int pass = 0; pass < 2; pass++) {

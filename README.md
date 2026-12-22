@@ -17,7 +17,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (ED047TC2-class panel, TPS65185 power chip). |
-| ESP32-S3 | **Untested.** The library compiles for it (checked with `examples/first_light`, ESP-IDF 6.1) but has never run on one, and there is no ESP32-S3 board file yet. `benchmarks/kernels` does not build for it (it calls an ESP32-S31-only DMA function). |
+| ESP32-S3 | **Untested.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1), but none has ever run on one, and there is no ESP32-S3 board file yet. |
 
 ## Layout
 
