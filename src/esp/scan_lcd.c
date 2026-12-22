@@ -207,7 +207,8 @@ struct squid_scan {
      * The stream, shared with the interrupt handlers. Calls are numbered in
      * queue order (the numbers only grow; call n uses slot n % slots).
      * Written by the task: calls_queued (after the slot is ready), slot_repeats,
-     * end_requested. Written by the interrupts: calls_finished, stream_running
+     * end_requested (both with release stores, read with acquire loads).
+     * Written by the interrupts: calls_finished (at frame ends), stream_running
      * (cleared at the stop), the playing_* fields while the stream runs.
      */
     SemaphoreHandle_t progress; /* given whenever calls_finished or stream_running changes */
@@ -218,6 +219,8 @@ struct squid_scan {
     volatile bool end_requested;
     volatile bool stop_at_frame_end;   /* decided: the LCD stops after the frame playing */
     uint32_t next_call;                /* the call to play after the one playing */
+    uint32_t calls_finished_at_frame_end; /* chosen at the decision point: calls
+                                             scanned once the frame playing ends */
     bool playing_hold;                 /* the frame playing is a filler hold frame */
     int playing_repeats_started;       /* frames of the playing call started so far */
     const frame_list_t* playing_list;  /* list of the frame playing */
@@ -242,11 +245,11 @@ struct squid_scan {
  * GPIO matrix disconnects it and the pin drives its GPIO level: the idle
  * level, high (set in create_gate_clock).
  * Plain register writes, so the interrupt handler may call them. */
-static inline void connect_gate_clock(squid_scan_t* scan) {
+FORCE_INLINE_ATTR void connect_gate_clock(squid_scan_t* scan) {
     GPIO.func_out_sel_cfg[scan->gate_clock_gpio].out_sel = scan->gate_clock_signal;
 }
 
-static inline void disconnect_gate_clock(squid_scan_t* scan) {
+FORCE_INLINE_ATTR void disconnect_gate_clock(squid_scan_t* scan) {
     GPIO.func_out_sel_cfg[scan->gate_clock_gpio].out_sel = SIG_GPIO_OUT_IDX;
 }
 
@@ -266,8 +269,12 @@ static inline void disconnect_gate_clock(squid_scan_t* scan) {
  *   - else the all-hold list: the next frame was not queued in time. A frame
  *     at 0 V keeps the frame period exact (no pixel keeps its drive longer
  *     than one frame) at the cost of a later update; counted in late_frames.
- * Every frame before the one playing has been scanned, so calls_finished
- * moves up here.
+ * It also notes how many calls will have been scanned when the frame playing
+ * ends; the frame-end interrupt publishes that in calls_finished. Reporting
+ * a call done at its own frame end, not at the next decision point, gives the
+ * task three quarters of a frame to render the next one when the engine has
+ * two frame buffers (it waits for the buffer of the call before the one
+ * playing).
  */
 static bool IRAM_ATTR on_decision_point(gdma_channel_handle_t channel, gdma_event_data_t* event,
                                         void* argument) {
@@ -276,25 +283,25 @@ static bool IRAM_ATTR on_decision_point(gdma_channel_handle_t channel, gdma_even
     squid_scan_t* scan = argument;
     if (!scan->stream_running || scan->stop_at_frame_end) return false;
 
-    BaseType_t higher_priority_task_woken = pdFALSE;
-    uint32_t finished = scan->playing_hold ? scan->next_call : scan->next_call - 1;
-    if (finished != scan->calls_finished) {
-        scan->calls_finished = finished;
-        xSemaphoreGiveFromISR(scan->progress, &higher_priority_task_woken);
-    }
-
     const frame_list_t* successor = &scan->hold_list;
     int playing_slot = (int)((scan->next_call - 1) % SQUID_SCAN_QUEUE_SLOTS);
+    /* end_requested first: the task stores it after its last calls_queued, so
+     * seeing it set means seeing every call queued before it. */
+    bool end_requested = __atomic_load_n(&scan->end_requested, __ATOMIC_ACQUIRE);
     uint32_t calls_queued = __atomic_load_n(&scan->calls_queued, __ATOMIC_ACQUIRE);
+    /* Unless the call playing repeats, it is done when this frame ends (a
+     * filler hold frame plays no call: every call before next_call is done). */
+    uint32_t finished_at_frame_end = scan->next_call;
     if (!scan->playing_hold && scan->playing_repeats_started < scan->slot_repeats[playing_slot]) {
         successor = scan->playing_list;
         scan->playing_repeats_started++;
+        finished_at_frame_end = scan->next_call - 1;
     } else if (scan->next_call != calls_queued) {
         successor = &scan->slot_lists[scan->next_call % SQUID_SCAN_QUEUE_SLOTS];
         scan->next_call++;
         scan->playing_hold = false;
         scan->playing_repeats_started = 1;
-    } else if (scan->end_requested) {
+    } else if (end_requested) {
         /* Settings only take effect through the update bit. */
         lcd_ll_enable_auto_next_frame(scan->lcd.dev, false);
         scan->lcd.dev->lcd_user.lcd_update_reg = 1;
@@ -305,13 +312,20 @@ static bool IRAM_ATTR on_decision_point(gdma_channel_handle_t channel, gdma_even
     }
     *scan->playing_list->tail_next_link = successor->head;
     scan->playing_list = successor;
+    scan->calls_finished_at_frame_end = finished_at_frame_end;
     scan->decisions++;
-    return higher_priority_task_woken == pdTRUE;
+    return false;
 }
 
 /*
- * End of every frame: frame statistics, and the stop. Frames follow each
- * other in hardware (auto-next-frame) until the decision point clears it.
+ * End of every frame: frame statistics, progress, and the stop. Frames follow
+ * each other in hardware (auto-next-frame) until the decision point clears it.
+ *
+ * The frame now starting has not had its decision point yet. Its list's last
+ * link is set to the all-hold list here, so that if that decision is missed
+ * (the interrupt held off past the end of the list) the DMA plays a 0 V frame,
+ * never a repeat of a drive frame or a stale slot. Slot lists are queued with
+ * that link already; this covers a repeating list and the hold list itself.
  */
 static void IRAM_ATTR lcd_interrupt_handler(void* argument) {
     squid_scan_t* scan = argument;
@@ -335,15 +349,23 @@ static void IRAM_ATTR lcd_interrupt_handler(void* argument) {
     }
     scan->last_frame_end_us = now_us;
 
+    BaseType_t higher_priority_task_woken = pdFALSE;
     if (scan->stop_at_frame_end) {
         /* At once, before the free-running timer could start a pulse. */
         disconnect_gate_clock(scan);
         scan->calls_finished = scan->calls_queued;
         scan->stream_running = false;
-        BaseType_t higher_priority_task_woken = pdFALSE;
         xSemaphoreGiveFromISR(scan->progress, &higher_priority_task_woken);
-        if (higher_priority_task_woken) portYIELD_FROM_ISR();
+    } else {
+        if (scan->decisions == frame_index + 1) {
+            *scan->playing_list->tail_next_link = scan->hold_list.head;
+        }
+        if (scan->calls_finished_at_frame_end != scan->calls_finished) {
+            scan->calls_finished = scan->calls_finished_at_frame_end;
+            xSemaphoreGiveFromISR(scan->progress, &higher_priority_task_woken);
+        }
     }
+    if (higher_priority_task_woken) portYIELD_FROM_ISR();
 }
 
 /* ------------------------------------------------------------------------- */
@@ -995,6 +1017,7 @@ static void start_stream(squid_scan_t* scan) {
 
     const frame_list_t* first_list = &scan->slot_lists[call % SQUID_SCAN_QUEUE_SLOTS];
     scan->next_call = call + 1;
+    scan->calls_finished_at_frame_end = call;
     scan->playing_hold = false;
     scan->playing_repeats_started = 1;
     scan->playing_list = first_list;
@@ -1061,7 +1084,7 @@ squid_err_t squid_scan_finish(squid_scan_t* scan) {
     if (!scan) return SQUID_ERR_ARG;
     start_stream_if_stopped(scan);
     if (!scan->stream_running) return SQUID_OK;
-    scan->end_requested = true;
+    __atomic_store_n(&scan->end_requested, true, __ATOMIC_RELEASE);
     while (scan->stream_running) {
         squid_err_t wait_result = wait_for_progress(scan);
         if (wait_result != SQUID_OK) return wait_result;

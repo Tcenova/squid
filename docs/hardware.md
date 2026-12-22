@@ -293,8 +293,8 @@ uses two more peripherals to measure squid's own output on the chip:
 
 | Interrupt | Handler | Work |
 |---|---|---|
-| GDMA EOF mark, once per frame | `on_decision_point` (IRAM) | picks the next list, rewrites one link, wakes the task when a slot is free |
-| LCD_CAM frame end, once per frame | `lcd_interrupt_handler` (IRAM) | frame timing statistics, stream stop |
+| GDMA EOF mark, once per frame | `on_decision_point` (IRAM) | picks the next list, rewrites one link |
+| LCD_CAM frame end, once per frame | `lcd_interrupt_handler` (IRAM) | frame timing statistics, marks finished calls (wakes the task when a slot or frame buffer is free), sets the new frame's link to all-hold until its decision, stream stop |
 | Async memcpy done, once per band (optional) | `on_copy_done` | counts a finished copy |
 
 Both scan interrupts are cache-safe: they run correctly while flash is being

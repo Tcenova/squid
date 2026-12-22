@@ -28,7 +28,7 @@ typedef struct squid_dma_copier squid_dma_copier_t;
 
 /**
  * Creates the copier. `max_outstanding` is the most copies in flight at once
- * (the engine's band_slots); `burst_bytes` the DMA burst (16, 32 or 64; 64 is
+ * (the engine's band_slots; a copy past it is refused with SQUID_ERR_IO); `burst_bytes` the DMA burst (16, 32 or 64; 64 is
  * fastest). Returns SQUID_ERR_NO_MEM or SQUID_ERR_IO (no DMA channel) on failure.
  */
 squid_err_t squid_dma_copier_create(int max_outstanding, int burst_bytes, squid_dma_copier_t** copier_out);

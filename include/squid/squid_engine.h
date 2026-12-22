@@ -102,8 +102,9 @@ typedef struct {
     /**
      * Frames rendered ahead of the scan, 1..SQUID_ENGINE_MAX_FRAME_BUFFERS
      * (0 means 1). With a queueing sink, 2 lets the engine render the next
-     * frame while the current one is scanned; 3 also absorbs one slow
-     * render. With 1, each frame must be scanned before the next is
+     * frame while the current one is scanned (it has about three quarters of
+     * a frame: from the end of the frame before to the current frame's
+     * decision point); 3 also absorbs one slow render. With 1, each frame must be scanned before the next is
      * rendered, so a queueing sink fills the wait with all-hold frames.
      * Each costs width / 4 * height bytes (208 KB for 1216 x 684).
      */

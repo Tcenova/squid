@@ -9,6 +9,7 @@
  */
 #include "squid/squid_dma_copier.h"
 
+#include <stdbool.h>
 #include <stdlib.h>
 
 #include "esp_async_memcpy.h"
@@ -23,8 +24,11 @@
 struct squid_dma_copier {
     async_memcpy_handle_t handle;
     SemaphoreHandle_t completions; /* given once per completed copy */
+    uint32_t max_outstanding;      /* the semaphore's count limit */
     uint32_t started;              /* since begin_frame */
     uint32_t completed;            /* since begin_frame, as taken from the semaphore */
+    uint32_t in_flight;            /* started and not yet taken from the semaphore, over frames */
+    bool stuck;                    /* copies of an earlier frame never completed */
     squid_row_copier_t interface;
 };
 
@@ -38,9 +42,20 @@ static bool on_copy_done(async_memcpy_handle_t handle, async_memcpy_event_t* eve
     return higher_priority_task_woken == pdTRUE;
 }
 
-/* squid_row_copier_t.begin_frame. */
+/*
+ * squid_row_copier_t.begin_frame. A frame that failed (a wait timed out) can
+ * leave copies in flight; their completions must not count for this frame,
+ * or its waits would return before its own bands arrived. They are taken
+ * here first. If they still do not come, the copier refuses new copies (the
+ * frame fails with SQUID_ERR_IO) until a later begin_frame sees them done.
+ */
 static void copier_begin_frame(void* context) {
     squid_dma_copier_t* copier = context;
+    while (copier->in_flight > 0) {
+        if (xSemaphoreTake(copier->completions, pdMS_TO_TICKS(COPY_TIMEOUT_MS)) != pdTRUE) break;
+        copier->in_flight--;
+    }
+    copier->stuck = copier->in_flight > 0;
     copier->started = 0;
     copier->completed = 0;
 }
@@ -48,11 +63,14 @@ static void copier_begin_frame(void* context) {
 /* squid_row_copier_t.start_copy. */
 static squid_err_t copier_start(void* context, void* destination, const void* source, size_t size) {
     squid_dma_copier_t* copier = context;
+    /* More in flight than the semaphore counts would lose completions. */
+    if (copier->stuck || copier->in_flight >= copier->max_outstanding) return SQUID_ERR_IO;
     /* esp_async_memcpy takes a non-const source; it only reads it. */
     esp_err_t result =
         esp_async_memcpy(copier->handle, destination, (void*)source, size, on_copy_done, copier);
     if (result != ESP_OK) return SQUID_ERR_IO;
     copier->started++;
+    copier->in_flight++;
     return SQUID_OK;
 }
 
@@ -65,6 +83,7 @@ static squid_err_t copier_wait(void* context, uint32_t copy_count) {
             return SQUID_ERR_IO;
         }
         copier->completed++;
+        copier->in_flight--;
     }
     return SQUID_OK;
 }
@@ -74,6 +93,7 @@ squid_err_t squid_dma_copier_create(int max_outstanding, int burst_bytes, squid_
     if (burst_bytes != 16 && burst_bytes != 32 && burst_bytes != 64) return SQUID_ERR_ARG;
     squid_dma_copier_t* copier = calloc(1, sizeof(*copier));
     if (!copier) return SQUID_ERR_NO_MEM;
+    copier->max_outstanding = (uint32_t)max_outstanding;
     copier->completions = xSemaphoreCreateCounting((UBaseType_t)max_outstanding, 0);
     if (!copier->completions) {
         free(copier);

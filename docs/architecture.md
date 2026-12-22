@@ -224,6 +224,12 @@ stateDiagram-v2
     PlayingFiller --> Stopped: timeout (abort)
 ```
 
+A call counts as scanned at the **frame-end interrupt** of its last frame,
+which wakes a task waiting for a slot or a frame buffer. The same interrupt
+sets the last link of the frame now starting to the all-hold list, until that
+frame's decision point chooses: if a decision point were ever missed, the DMA
+would play a 0 V frame, never an extra drive frame.
+
 If the next frame is not queued in time, the stream plays a **filler**
 frame of holds instead of pausing. A filler frame delays the update by one
 frame, but it keeps the frame period exact: no pixel is driven for longer
@@ -249,7 +255,7 @@ sequenceDiagram
     ISR->>DMA: frame 1 has repeats left: link to slot 1 again
     DMA->>ISR: decision point in the repeat
     ISR->>DMA: link to slot 2
-    DMA->>ISR: decision point in frame 2
+    DMA->>ISR: frame end
     ISR-->>Task: frame 1 scanned: its slot is free
     Task->>Scan: frame 4 into slot 1
     Note over Task,ISR: ... until the discharge frame ...
