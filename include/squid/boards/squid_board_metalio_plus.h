@@ -163,7 +163,10 @@ typedef struct {
 squid_err_t squid_metalio_plus_read_power_status(squid_metalio_plus_t* board,
                                              squid_metalio_plus_power_status_t* status_out);
 
-/** True between a successful power_on and the next power_off. */
+/** True while the rails are, or may still be, up: from a successful
+ * power_on until a power_off gets through. A power-off whose writes all fail
+ * (expander and the power chip's STANDBY bit) keeps this true and is retried
+ * every 100 ms from the limit timer. */
 bool squid_metalio_plus_is_powered(const squid_metalio_plus_t* board);
 
 /**

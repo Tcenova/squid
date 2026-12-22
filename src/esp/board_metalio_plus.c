@@ -50,6 +50,9 @@ static const char* TAG = "squid_metalio";
 #define POWER_GOOD_TIMEOUT_MS 200
 #define POWER_ON_RETRIES 3 /* full power cycles after a failed first attempt */
 #define POWER_RETRY_PAUSE_MS 100
+/* A power-off that could not be written is tried again this often, from the
+ * limit timer, until it gets through. */
+#define POWER_OFF_RETRY_MS 100
 
 /* E0470A14-AF section 6.1: XOE low at least 12 µs before the rails drop. */
 #define OUTPUT_DISABLE_BEFORE_RAILS_US 12
@@ -66,8 +69,12 @@ struct squid_metalio_plus {
     squid_tps65185_t power_chip;
     uint16_t expander_output_levels;    /* last written, when we drive it */
     SemaphoreHandle_t power_lock;       /* power_on / power_off / the limit timer */
-    esp_timer_handle_t power_limit_timer;
-    bool powered;
+    esp_timer_handle_t power_limit_timer; /* power-on limit, then power-off retries */
+    bool powered;                       /* the rails are, or may still be, up */
+    bool power_off_failing;             /* the last power-off did not get through */
+    bool destroying;                    /* set by destroy: the timer is no longer re-armed */
+    int64_t power_timer_due_us;         /* when the armed timer is due (a callback that
+                                           waited on the lock past a re-arm sees it is early) */
     int power_up_vcom_millivolts;       /* VCOM the chip loaded at the last wake-up */
 };
 
@@ -159,15 +166,53 @@ static void set_output_enable(void* context, bool enabled) {
     gpio_set_level((gpio_num_t)SQUID_METALIO_PLUS_GPIO_MODE, enabled ? 1 : 0);
 }
 
-/* The power-down sequence. Caller holds power_lock. */
-static void power_off_locked(squid_metalio_plus_t* board) {
+/* (Re)starts the limit timer to fire after `milliseconds`. */
+static squid_err_t arm_power_timer(squid_metalio_plus_t* board, uint32_t milliseconds) {
+    if (!board->power_limit_timer || board->destroying) return SQUID_ERR_STATE;
+    esp_timer_stop(board->power_limit_timer); /* ESP_ERR_INVALID_STATE when not armed: fine */
+    board->power_timer_due_us = esp_timer_get_time() + (int64_t)milliseconds * 1000;
+    esp_err_t result = esp_timer_start_once(board->power_limit_timer, (uint64_t)milliseconds * 1000u);
+    return result == ESP_OK ? SQUID_OK : SQUID_ERR_IO;
+}
+
+/*
+ * The power-down sequence. Caller holds power_lock.
+ *
+ * PWRUP low takes the rails and VCOM down (TPS65185 datasheet section
+ * 8.4.4.4). If the expander cannot be written, the STANDBY bit of the power
+ * chip's ENABLE register does the same over the chip's own I2C address
+ * (section 8.3.1: "set the STANDBY bit ... or pull the PWRUP pin
+ * low"). If neither gets through, the rails may still be up: `powered` stays
+ * set (squid_metalio_plus_is_powered tells the truth), and the limit timer
+ * tries again every POWER_OFF_RETRY_MS until one gets through.
+ */
+static squid_err_t power_off_locked(squid_metalio_plus_t* board) {
     set_output_enable(board, false);
     esp_rom_delay_us(OUTPUT_DISABLE_BEFORE_RAILS_US);
-    set_power_chip_lines(board, true, false, false); /* VCOM and rails down */
+    squid_err_t result = set_power_chip_lines(board, true, false, false); /* VCOM and rails down */
+    if (result != SQUID_OK) {
+        result = squid_tps65185_write_register(&board->power_chip, SQUID_TPS65185_REGISTER_ENABLE,
+                                             SQUID_TPS65185_ENABLE_STANDBY);
+        if (result == SQUID_OK) ESP_LOGW(TAG, "rails taken down with the STANDBY bit instead");
+    }
+    if (result != SQUID_OK) {
+        if (!board->power_off_failing) {
+            ESP_LOGE(TAG, "power-off not written: the rails may still be up; retrying every %d ms",
+                     POWER_OFF_RETRY_MS);
+        }
+        board->power_off_failing = true;
+        board->powered = true;
+        arm_power_timer(board, POWER_OFF_RETRY_MS);
+        return result;
+    }
     vTaskDelay(pdMS_TO_TICKS(1));
-    set_power_chip_lines(board, false, false, false); /* asleep */
+    /* Asleep. If this write is lost the chip stays in standby: rails off. */
+    set_power_chip_lines(board, false, false, false);
     if (board->power_limit_timer) esp_timer_stop(board->power_limit_timer);
+    if (board->power_off_failing) ESP_LOGW(TAG, "power-off got through");
+    board->power_off_failing = false;
     board->powered = false;
+    return SQUID_OK;
 }
 
 /* squid_board_ops_t.power_off. */
@@ -254,8 +299,12 @@ static squid_err_t power_on(void* context) {
     }
     if (result == SQUID_OK) {
         board->powered = true;
-        esp_timer_start_once(board->power_limit_timer,
-                             (uint64_t)board->config.power_on_limit_ms * 1000u);
+        /* No limit, no power: the rails never stay up unguarded. */
+        result = arm_power_timer(board, board->config.power_on_limit_ms);
+        if (result != SQUID_OK) {
+            ESP_LOGE(TAG, "power-on limit timer not started: powering off");
+            power_off_locked(board);
+        }
     } else {
         ESP_LOGE(TAG, "panel power-on failed after %d attempts", POWER_ON_RETRIES + 1);
     }
@@ -263,12 +312,45 @@ static squid_err_t power_on(void* context) {
     return result;
 }
 
-/* Runs in the esp_timer task when the panel has been powered for too long. */
+/* Runs in the esp_timer task when the panel has been powered for too long,
+ * or to retry a power-off that did not get through. */
 static void power_limit_reached(void* context) {
     squid_metalio_plus_t* board = context;
-    ESP_LOGE(TAG, "panel powered for over %u ms: forcing power off",
-             (unsigned)board->config.power_on_limit_ms);
-    power_off(board);
+    xSemaphoreTake(board->power_lock, portMAX_DELAY);
+    /* Early: the timer was re-armed while this callback waited for the lock. */
+    bool due = esp_timer_get_time() >= board->power_timer_due_us;
+    if (board->powered && !board->destroying && due) {
+        ESP_LOGE(TAG, "panel still powered (limit %u ms): forcing power off",
+                 (unsigned)board->config.power_on_limit_ms);
+        power_off_locked(board);
+    }
+    xSemaphoreGive(board->power_lock);
+}
+
+/* Gives the semaphore in `context`: queued behind any limit callback already
+ * due, so when it runs that callback has returned. */
+static void signal_timer_task_flushed(void* context) {
+    xSemaphoreGive((SemaphoreHandle_t)context);
+}
+
+/* Waits until no limit callback is running or about to run. The esp_timer
+ * task runs callbacks one at a time, in order. */
+static void flush_timer_task(void) {
+    SemaphoreHandle_t flushed = xSemaphoreCreateBinary();
+    esp_timer_handle_t flush_timer = NULL;
+    esp_timer_create_args_t flush_args = {
+        .callback = signal_timer_task_flushed,
+        .arg = flushed,
+        .name = "squid_flush",
+    };
+    if (flushed && esp_timer_create(&flush_args, &flush_timer) == ESP_OK &&
+        esp_timer_start_once(flush_timer, 0) == ESP_OK) {
+        xSemaphoreTake(flushed, portMAX_DELAY);
+    } else {
+        vTaskDelay(pdMS_TO_TICKS(POWER_OFF_RETRY_MS)); /* no memory: wait out one callback */
+    }
+    if (flush_timer) esp_timer_delete(flush_timer);
+    if (flushed) vSemaphoreDelete(flushed);
 }
 
 /* ------------------------------------------------------------------------- */
@@ -404,7 +486,12 @@ void squid_metalio_plus_destroy(squid_metalio_plus_t* board) {
         power_off(board);
     }
     if (board->power_limit_timer) {
+        /* No callback may run (or re-arm the timer) once the board is freed. */
+        xSemaphoreTake(board->power_lock, portMAX_DELAY);
+        board->destroying = true;
         esp_timer_stop(board->power_limit_timer);
+        xSemaphoreGive(board->power_lock);
+        flush_timer_task();
         esp_timer_delete(board->power_limit_timer);
     }
     if (board->expander) i2c_master_bus_rm_device(board->expander);

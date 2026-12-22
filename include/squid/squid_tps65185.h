@@ -59,6 +59,11 @@ typedef struct {
  * firmware writes). */
 #define SQUID_TPS65185_ENABLE_ALL_RAILS 0x3F
 
+/** ENABLE: STANDBY set, every enable cleared. The rails power down in the
+ * DWNSEQx order, as on a falling PWRUP (datasheet section 8.3.1, power-down;
+ * the bit table in 8.6.2 repeats the ACTIVE text by mistake). */
+#define SQUID_TPS65185_ENABLE_STANDBY 0x40
+
 /** POWER_GOOD: the bits that must all be set once the rails are up. */
 #define SQUID_TPS65185_POWER_GOOD_ALL_RAILS 0xFA
 
