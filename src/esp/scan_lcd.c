@@ -239,7 +239,8 @@ struct squid_scan {
 /* ------------------------------------------------------------------------- */
 
 /* The CKV pin follows the MCPWM generator only during a scan. Otherwise the
- * GPIO matrix disconnects it and the pin drives its GPIO level, which is low.
+ * GPIO matrix disconnects it and the pin drives its GPIO level: the idle
+ * level, high (set in create_gate_clock).
  * Plain register writes, so the interrupt handler may call them. */
 static inline void connect_gate_clock(squid_scan_t* scan) {
     GPIO.func_out_sel_cfg[scan->gate_clock_gpio].out_sel = scan->gate_clock_signal;
@@ -719,7 +720,7 @@ static squid_err_t create_dma(squid_scan_t* scan) {
  * CKV: an up-counting MCPWM timer whose count is reset to 0 by every XLE
  * rising edge. Its period is far longer than a line, so it never wraps on
  * its own while lines are running. Between scans the pin is disconnected from
- * the timer and held low (see connect_gate_clock).
+ * the timer and held at its idle level, high (see connect_gate_clock).
  */
 static squid_err_t create_gate_clock(squid_scan_t* scan) {
     const squid_scan_timing_t* timing = &scan->timing;
@@ -762,7 +763,7 @@ static squid_err_t create_gate_clock(squid_scan_t* scan) {
     RETURN_ON_ESP_ERROR(mcpwm_new_generator(scan->gate_clock_operator, &generator_config,
                                             &scan->gate_clock_generator),
                         "create CKV generator");
-    /* Remember the generator's matrix signal, then park the pin low. */
+    /* Remember the generator's matrix signal, then park the pin at its idle level. */
     scan->gate_clock_gpio = scan->config.pins.gate_clock_gpio;
     scan->gate_clock_signal = GPIO.func_out_sel_cfg[scan->gate_clock_gpio].out_sel;
     scan->gate_clock_idle_level = 1; /* high: see the placement notes at the top */

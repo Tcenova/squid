@@ -596,11 +596,6 @@ static void clear_dirty_frame_rows(squid_engine_t* engine) {
     }
 }
 
-/*
- * Render one frame into `frame_buffer` and point engine->frame_row_table at
- * its rows. Rows that drive nothing in this phase point at the shared
- * all-hold row instead and are not rendered at all.
- */
 /* Microseconds from the engine's clock, or 0 without one. */
 static int64_t engine_now_us(const squid_engine_t* engine) {
     return engine->clock_us ? engine->clock_us() : 0;
@@ -725,7 +720,11 @@ static squid_err_t render_frame_banded(squid_engine_t* engine, const squid_phase
     return SQUID_OK;
 }
 
-/* Renders one frame into `frame_buffer` and points frame_row_table at its rows. */
+/*
+ * Renders one frame into `frame_buffer` and points frame_row_table at its
+ * rows. Rows that drive nothing in this phase point at the shared all-hold
+ * row instead and are not rendered at all.
+ */
 static squid_err_t render_frame(squid_engine_t* engine, const squid_phase_tables_t* tables,
                               const uint8_t* target_image, uint8_t* frame_buffer,
                               squid_update_stats_t* stats) {
