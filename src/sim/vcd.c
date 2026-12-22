@@ -30,6 +30,7 @@ static const char* const signal_names[SIGNAL_COUNT] = {"XCL", "XSTL", "XLE", "CK
 static const char signal_codes[SIGNAL_COUNT] = {'c', 's', 'l', 'k', 'v'};
 static const char data_bus_code = 'd';
 
+/* Writes the VCD header: timescale and one variable per signal, plus the data bus. */
 static void write_header(FILE* file) {
     fprintf(file, "$timescale 1ps $end\n$scope module epd $end\n");
     for (int signal = 0; signal < SIGNAL_COUNT; signal++) {
@@ -38,6 +39,7 @@ static void write_header(FILE* file) {
     fprintf(file, "$var wire 8 %c D $end\n$upscope $end\n$enddefinitions $end\n", data_bus_code);
 }
 
+/* Writes a value change of the 8-bit data bus. */
 static void write_bus_value(FILE* file, uint8_t value) {
     fputc('b', file);
     for (int bit = 7; bit >= 0; bit--) fputc('0' + ((value >> bit) & 1), file);

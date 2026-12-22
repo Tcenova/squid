@@ -12,12 +12,14 @@
 /* CKV high time is rounded up to this step, as epdiy does. */
 #define GATE_CLOCK_STEP_NS 100u
 
+/* Adds a limit violation to the report, if there is one and it has room. */
 static void report_issue(squid_timing_report_t* report, const char* description) {
     if (report && report->issue_count < SQUID_TIMING_MAX_ISSUES) {
         report->issues[report->issue_count++] = description;
     }
 }
 
+/* numerator / denominator, rounded up. */
 static uint64_t divide_rounding_up(uint64_t numerator, uint64_t denominator) {
     return (numerator + denominator - 1) / denominator;
 }

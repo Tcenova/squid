@@ -1,4 +1,4 @@
-/*
+/** @file
  * squid: TI TPS65185 e-paper power chip, register access (ESP-IDF only).
  *
  * The chip makes the panel's high voltage rails (VPOS/VNEG for the sources,
@@ -30,96 +30,101 @@
 extern "C" {
 #endif
 
+/** 7-bit I2C address of the TPS65185. */
 #define SQUID_TPS65185_I2C_ADDRESS 0x68
 
-/* Register access: one register read or written per call. */
+/** Register access: one register read or written per call. */
 typedef struct {
-    void* context;
+    void* context; /**< passed to both functions */
+    /** Reads one register into `value_out`. */
     squid_err_t (*read_register)(void* context, uint8_t register_address, uint8_t* value_out);
+    /** Writes one register. */
     squid_err_t (*write_register)(void* context, uint8_t register_address, uint8_t value);
 } squid_tps65185_t;
 
 /* Registers. */
-#define SQUID_TPS65185_REGISTER_TEMPERATURE 0x00   /* TMST_VALUE: signed °C */
-#define SQUID_TPS65185_REGISTER_ENABLE 0x01
-#define SQUID_TPS65185_REGISTER_VCOM_LOW 0x03      /* VCOM1: VCOM[7:0] in 10 mV steps */
-#define SQUID_TPS65185_REGISTER_VCOM_HIGH 0x04     /* VCOM2: bit 0 = VCOM[8] */
-#define SQUID_TPS65185_REGISTER_INTERRUPT_1 0x07   /* INT1: events, cleared by reading */
-#define SQUID_TPS65185_REGISTER_INTERRUPT_2 0x08   /* INT2: rail faults, cleared by reading */
-#define SQUID_TPS65185_REGISTER_UP_SEQUENCE_0 0x09 /* UPSEQ0: rail order */
-#define SQUID_TPS65185_REGISTER_UP_SEQUENCE_1 0x0A /* UPSEQ1: delays between rails */
-#define SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL 0x0D /* TMST1 */
-#define SQUID_TPS65185_REGISTER_POWER_GOOD 0x0F
-#define SQUID_TPS65185_REGISTER_REVISION 0x10
+#define SQUID_TPS65185_REGISTER_TEMPERATURE 0x00   /**< TMST_VALUE: signed °C */
+#define SQUID_TPS65185_REGISTER_ENABLE 0x01         /**< ENABLE: rail enables, ACTIVE, STANDBY */
+#define SQUID_TPS65185_REGISTER_VCOM_LOW 0x03      /**< VCOM1: VCOM[7:0] in 10 mV steps */
+#define SQUID_TPS65185_REGISTER_VCOM_HIGH 0x04     /**< VCOM2: bit 0 = VCOM[8] */
+#define SQUID_TPS65185_REGISTER_INTERRUPT_1 0x07   /**< INT1: events, cleared by reading */
+#define SQUID_TPS65185_REGISTER_INTERRUPT_2 0x08   /**< INT2: rail faults, cleared by reading */
+#define SQUID_TPS65185_REGISTER_UP_SEQUENCE_0 0x09 /**< UPSEQ0: rail order */
+#define SQUID_TPS65185_REGISTER_UP_SEQUENCE_1 0x0A /**< UPSEQ1: delays between rails */
+#define SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL 0x0D /**< TMST1 */
+#define SQUID_TPS65185_REGISTER_POWER_GOOD 0x0F     /**< PG: one power-good bit per rail */
+#define SQUID_TPS65185_REGISTER_REVISION 0x10       /**< REVID: chip revision */
 
-/* ENABLE: V3P3, VCOM, VDDH, VPOS, VEE and VNEG on (what the Metalio vendor
+/** ENABLE: V3P3, VCOM, VDDH, VPOS, VEE and VNEG on (what the Metalio vendor
  * firmware writes). */
 #define SQUID_TPS65185_ENABLE_ALL_RAILS 0x3F
 
-/* POWER_GOOD: the bits that must all be set once the rails are up. */
+/** POWER_GOOD: the bits that must all be set once the rails are up. */
 #define SQUID_TPS65185_POWER_GOOD_ALL_RAILS 0xFA
 
 /* TMST1 bits. */
-#define SQUID_TPS65185_TEMPERATURE_START 0x80      /* READ_THERM: start a conversion */
-#define SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE 0x20 /* CONV_END */
+#define SQUID_TPS65185_TEMPERATURE_START 0x80      /**< READ_THERM: start a conversion */
+#define SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE 0x20 /**< CONV_END */
 
 /* VCOM2 bits (datasheet SLVSAQ8G, table 7). Bit 0 is VCOM[8]. */
-#define SQUID_TPS65185_VCOM2_ACQUIRE 0x80        /* ACQ: start a kick-back measurement */
-#define SQUID_TPS65185_VCOM2_HIGH_IMPEDANCE 0x20 /* HiZ: disconnect the VCOM amplifier */
-#define SQUID_TPS65185_VCOM2_AVERAGE_SHIFT 3     /* AVG[1:0]: 0 = 1, 1 = 2, 2 = 4, 3 = 8 */
+#define SQUID_TPS65185_VCOM2_ACQUIRE 0x80        /**< ACQ: start a kick-back measurement */
+#define SQUID_TPS65185_VCOM2_HIGH_IMPEDANCE 0x20 /**< HiZ: disconnect the VCOM amplifier */
+#define SQUID_TPS65185_VCOM2_AVERAGE_SHIFT 3     /**< AVG[1:0]: 0 = 1, 1 = 2, 2 = 4, 3 = 8 */
 /* Bit 6 (PROG) writes VCOM into the chip's nonvolatile memory. squid never
  * sets it: the measured value is only used for the current session. */
 
 /* INT1 bits (datasheet SLVSAQ8G, INT1 register table). Reading INT1 clears them. */
-#define SQUID_TPS65185_INTERRUPT_1_TEMPERATURE_CHANGE 0x80 /* DTX: thermistor changed by 2 °C or more */
-#define SQUID_TPS65185_INTERRUPT_1_THERMAL_SHUTDOWN 0x40   /* TSD: the chip shut its rails down */
-#define SQUID_TPS65185_INTERRUPT_1_THERMAL_WARNING 0x20    /* HOT: close to thermal shutdown */
-#define SQUID_TPS65185_INTERRUPT_1_THERMISTOR_HOT 0x10     /* TMST_HOT: panel thermistor above threshold */
-#define SQUID_TPS65185_INTERRUPT_1_THERMISTOR_COLD 0x08    /* TMST_COLD: panel thermistor below threshold */
-#define SQUID_TPS65185_INTERRUPT_1_INPUT_UNDERVOLTAGE 0x04 /* UVLO: VIN below 2.9 V, rails shut down */
-#define SQUID_TPS65185_INTERRUPT_1_ACQUISITION_DONE 0x02   /* ACQC */
-#define SQUID_TPS65185_INTERRUPT_1_PROGRAMMING_DONE 0x01   /* PRGC */
+#define SQUID_TPS65185_INTERRUPT_1_TEMPERATURE_CHANGE 0x80 /**< DTX: thermistor changed by 2 °C or more */
+#define SQUID_TPS65185_INTERRUPT_1_THERMAL_SHUTDOWN 0x40   /**< TSD: the chip shut its rails down */
+#define SQUID_TPS65185_INTERRUPT_1_THERMAL_WARNING 0x20    /**< HOT: close to thermal shutdown */
+#define SQUID_TPS65185_INTERRUPT_1_THERMISTOR_HOT 0x10     /**< TMST_HOT: panel thermistor above threshold */
+#define SQUID_TPS65185_INTERRUPT_1_THERMISTOR_COLD 0x08    /**< TMST_COLD: panel thermistor below threshold */
+#define SQUID_TPS65185_INTERRUPT_1_INPUT_UNDERVOLTAGE 0x04 /**< UVLO: VIN below 2.9 V, rails shut down */
+#define SQUID_TPS65185_INTERRUPT_1_ACQUISITION_DONE 0x02   /**< ACQC */
+#define SQUID_TPS65185_INTERRUPT_1_PROGRAMMING_DONE 0x01   /**< PRGC */
 
 /* INT2 bits (datasheet SLVSAQ8G, INT2 register table). Reading INT2 clears them. */
-#define SQUID_TPS65185_INTERRUPT_2_BOOST_UNDERVOLTAGE 0x80 /* VB_UV: rails shut down */
-#define SQUID_TPS65185_INTERRUPT_2_VDDH_UNDERVOLTAGE 0x40  /* VDDH_UV: rails stay on, PWR_GOOD low */
-#define SQUID_TPS65185_INTERRUPT_2_INVERTER_UNDERVOLTAGE 0x20 /* VN_UV: rails shut down */
-#define SQUID_TPS65185_INTERRUPT_2_VPOS_UNDERVOLTAGE 0x10  /* VPOS_UV: rails stay on, PWR_GOOD low */
-#define SQUID_TPS65185_INTERRUPT_2_VEE_UNDERVOLTAGE 0x08   /* VEE_UV: rails stay on, PWR_GOOD low */
-#define SQUID_TPS65185_INTERRUPT_2_VCOM_FAULT 0x04         /* VCOMF: rails shut down */
-#define SQUID_TPS65185_INTERRUPT_2_VNEG_UNDERVOLTAGE 0x02  /* VNEG_UV: rails stay on, PWR_GOOD low */
-#define SQUID_TPS65185_INTERRUPT_2_CONVERSION_DONE 0x01    /* EOC: temperature reading ready */
+#define SQUID_TPS65185_INTERRUPT_2_BOOST_UNDERVOLTAGE 0x80 /**< VB_UV: rails shut down */
+#define SQUID_TPS65185_INTERRUPT_2_VDDH_UNDERVOLTAGE 0x40  /**< VDDH_UV: rails stay on, PWR_GOOD low */
+#define SQUID_TPS65185_INTERRUPT_2_INVERTER_UNDERVOLTAGE 0x20 /**< VN_UV: rails shut down */
+#define SQUID_TPS65185_INTERRUPT_2_VPOS_UNDERVOLTAGE 0x10  /**< VPOS_UV: rails stay on, PWR_GOOD low */
+#define SQUID_TPS65185_INTERRUPT_2_VEE_UNDERVOLTAGE 0x08   /**< VEE_UV: rails stay on, PWR_GOOD low */
+#define SQUID_TPS65185_INTERRUPT_2_VCOM_FAULT 0x04         /**< VCOMF: rails shut down */
+#define SQUID_TPS65185_INTERRUPT_2_VNEG_UNDERVOLTAGE 0x02  /**< VNEG_UV: rails stay on, PWR_GOOD low */
+#define SQUID_TPS65185_INTERRUPT_2_CONVERSION_DONE 0x01    /**< EOC: temperature reading ready */
 
-/* The bits that mean a frame scanned while they were set was driven wrongly
+/** The bits that mean a frame scanned while they were set was driven wrongly
  * (datasheet section 8.3.8): every shutdown fault, and every rail
  * undervoltage, which the chip recovers from by itself but which leaves the
  * panel underdriven meanwhile. */
 #define SQUID_TPS65185_INTERRUPT_1_FAULTS \
     (SQUID_TPS65185_INTERRUPT_1_THERMAL_SHUTDOWN | SQUID_TPS65185_INTERRUPT_1_INPUT_UNDERVOLTAGE)
-#define SQUID_TPS65185_INTERRUPT_2_FAULTS 0xFE /* everything but EOC */
+#define SQUID_TPS65185_INTERRUPT_2_FAULTS 0xFE /**< everything but EOC */
 
-/* VCOM range of the 9-bit register, in millivolts (magnitude; VCOM is negative). */
+/** VCOM range of the 9-bit register, in millivolts (magnitude; VCOM is negative). */
 #define SQUID_TPS65185_VCOM_MAX_MILLIVOLTS 5110
 
-/* Access through an ESP-IDF I2C device at SQUID_TPS65185_I2C_ADDRESS. */
+/** Access through an ESP-IDF I2C device at SQUID_TPS65185_I2C_ADDRESS. */
 squid_tps65185_t squid_tps65185_on_i2c_device(i2c_master_dev_handle_t device);
 
+/** Reads one register through `chip`. */
 squid_err_t squid_tps65185_read_register(const squid_tps65185_t* chip, uint8_t register_address,
                                      uint8_t* value_out);
+/** Writes one register through `chip`. */
 squid_err_t squid_tps65185_write_register(const squid_tps65185_t* chip, uint8_t register_address,
                                       uint8_t value);
 
-/* Rail order and delays for the next power-up (UPSEQ0, UPSEQ1). */
+/** Rail order and delays for the next power-up (UPSEQ0, UPSEQ1). */
 squid_err_t squid_tps65185_set_power_up_sequence(const squid_tps65185_t* chip, uint8_t order,
                                              uint8_t delays);
 
-/* VCOM magnitude in millivolts (10 mV steps; 1200 means -1.20 V). */
+/** VCOM magnitude in millivolts (10 mV steps; 1200 means -1.20 V). */
 squid_err_t squid_tps65185_set_vcom_millivolts(const squid_tps65185_t* chip, int millivolts);
 
-/* Reads VCOM[8:0] back, in millivolts (magnitude). */
+/** Reads VCOM[8:0] back, in millivolts (magnitude). */
 squid_err_t squid_tps65185_read_vcom_millivolts(const squid_tps65185_t* chip, int* millivolts_out);
 
-/*
+/**
  * VCOM kick-back measurement (datasheet SLVSAQ8G section 8.3.7.1):
  *
  *   1. WAKEUP and PWRUP high: all rails up.
@@ -140,17 +145,20 @@ squid_err_t squid_tps65185_read_vcom_millivolts(const squid_tps65185_t* chip, in
  * now on, usually the measured one).
  */
 squid_err_t squid_tps65185_float_vcom(const squid_tps65185_t* chip, int averaging_code);
+/** Step 4: starts the acquisition (ACQ). */
 squid_err_t squid_tps65185_start_kickback_measurement(const squid_tps65185_t* chip,
                                                   int averaging_code);
+/** Step 5: `done_out` is true once ACQC is set; `millivolts_out` then holds the result. */
 squid_err_t squid_tps65185_poll_kickback_measurement(const squid_tps65185_t* chip, bool* done_out,
                                                  int* millivolts_out);
+/** Clears HiZ and drives `vcom_millivolts` from now on. */
 squid_err_t squid_tps65185_finish_kickback_measurement(const squid_tps65185_t* chip,
                                                    int vcom_millivolts);
 
-/* Polls the POWER_GOOD register until every rail reports good. */
+/** Polls the POWER_GOOD register until every rail reports good. */
 squid_err_t squid_tps65185_wait_rails_good(const squid_tps65185_t* chip, uint32_t timeout_ms);
 
-/*
+/**
  * Runs one thermistor conversion and returns the result. Needs the chip
  * awake (WAKEUP high) and a thermistor on its TS pin; without one the result
  * is meaningless.

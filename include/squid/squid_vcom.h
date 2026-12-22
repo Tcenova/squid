@@ -1,4 +1,4 @@
-/*
+/** @file
  * squid: VCOM estimate from kick-back drift measurements.
  *
  * Why: an E Ink panel's VCOM is set per panel at the factory ("assigned
@@ -33,22 +33,23 @@
 extern "C" {
 #endif
 
-/* Most drift points squid_vcom_estimate_from_drifts takes. */
+/** Most drift points squid_vcom_estimate_from_drifts takes. */
 #define SQUID_VCOM_MAX_DRIFT_POINTS 8
 
-/* One float: where the backplane started and how far it moved. */
+/** One float: where the backplane started and how far it moved. */
 typedef struct {
-    int start_millivolts; /* measured right after charging, as a VCOM magnitude */
-    int drift_millivolts; /* after floating minus start; positive = toward a larger magnitude */
+    int start_millivolts; /**< measured right after charging, as a VCOM magnitude */
+    int drift_millivolts; /**< after floating minus start; positive = toward a larger magnitude */
 } squid_vcom_drift_point_t;
 
+/** The fitted line and its zero crossing. */
 typedef struct {
-    int estimate_millivolts;     /* zero-drift level: the panel's VCOM magnitude */
-    int slope_permille;          /* drift per volt of start level, x1000 (negative) */
-    int max_residual_millivolts; /* worst distance of a point from the fitted line */
+    int estimate_millivolts;     /**< zero-drift level: the panel's VCOM magnitude */
+    int slope_permille;          /**< drift per volt of start level, x1000 (negative) */
+    int max_residual_millivolts; /**< worst distance of a point from the fitted line */
 } squid_vcom_estimate_t;
 
-/*
+/**
  * Least-squares line through the points, and its zero crossing.
  * SQUID_ERR_ARG: fewer than 2 or more than SQUID_VCOM_MAX_DRIFT_POINTS points, or
  * all start levels equal. SQUID_ERR_MEASUREMENT: the line does not fall (the

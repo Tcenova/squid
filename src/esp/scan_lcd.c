@@ -349,6 +349,7 @@ static void IRAM_ATTR lcd_interrupt_handler(void* argument) {
 /* Setup helpers                                                              */
 /* ------------------------------------------------------------------------- */
 
+/* The squid error for an ESP-IDF error code. */
 static squid_err_t from_esp_error(esp_err_t error) {
     switch (error) {
         case ESP_OK: return SQUID_OK;
@@ -554,6 +555,7 @@ static void configure_lcd_timing(squid_scan_t* scan) {
     lcd_device->lcd_user.lcd_update_reg = 1;
 }
 
+/* Installs the LCD_CAM interrupt (frame end and FIFO underrun), in IRAM. */
 static squid_err_t install_lcd_interrupt(squid_scan_t* scan) {
     int flags = ESP_INTR_FLAG_IRAM | ESP_INTR_FLAG_INTRDISABLED | ESP_INTR_FLAG_SHARED |
                 ESP_INTR_FLAG_LOWMED;
@@ -607,6 +609,7 @@ static squid_err_t create_frame_list(const gdma_buffer_mount_config_t* mounts, i
     return SQUID_OK;
 }
 
+/* Allocates the AXI GDMA channel and connects it to LCD_CAM. */
 static squid_err_t create_dma(squid_scan_t* scan) {
     gdma_channel_alloc_config_t channel_config = {.flags.isr_cache_safe = true};
     RETURN_ON_ESP_ERROR(gdma_new_axi_channel(&channel_config, &scan->dma_channel, NULL),
@@ -952,6 +955,7 @@ static void abort_stream(squid_scan_t* scan) {
  */
 static void start_stream(squid_scan_t* scan);
 
+/* Starts the stream when it is stopped and frames are queued. */
 static void start_stream_if_stopped(squid_scan_t* scan) {
     if (!scan->stream_running && pending_calls(scan) > 0) start_stream(scan);
 }
@@ -1091,6 +1095,7 @@ squid_err_t squid_scan_frame(squid_scan_t* scan, const uint8_t* const* rows, int
     return SQUID_OK;
 }
 
+/* squid_frame_sink_t adapters for squid_scan_sink(). */
 static squid_err_t scan_sink_queue(void* context, const uint8_t* const* drive_rows, int row_count,
                                  int repeat_count) {
     return squid_scan_queue_frame(context, drive_rows, row_count, repeat_count);
@@ -1127,6 +1132,7 @@ squid_frame_sink_t squid_scan_sink(squid_scan_t* scan) {
 /* Create / destroy                                                           */
 /* ------------------------------------------------------------------------- */
 
+/* Checks what this backend supports: an 8-bit bus, row and pin limits. */
 static bool config_is_valid(const squid_scan_config_t* config) {
     const squid_panel_timing_t* panel = config->panel;
     if (!panel || panel->bus_width_bits != 8) return false; /* 16-bit not wired up yet */
@@ -1282,6 +1288,7 @@ squid_err_t squid_scan_finish(squid_scan_t* scan) {
     return SQUID_ERR_ARG;
 }
 
+/* Sink for targets without this backend; squid_scan_frame reports the error. */
 static squid_err_t unsupported_scan_sink(void* context, const uint8_t* const* drive_rows,
                                        int row_count, int repeat_count) {
     return squid_scan_frame(context, drive_rows, row_count, repeat_count);

@@ -75,6 +75,7 @@ struct squid_metalio_plus {
 /* Expander                                                                   */
 /* ------------------------------------------------------------------------- */
 
+/* Writes a 16-bit register pair of the expander (port 0 low byte, port 1 high). */
 static squid_err_t write_expander_register(squid_metalio_plus_t* board, uint8_t register_address,
                                          uint16_t value) {
     uint8_t message[3] = {register_address, (uint8_t)(value & 0xFFu), (uint8_t)(value >> 8)};
@@ -82,6 +83,8 @@ static squid_err_t write_expander_register(squid_metalio_plus_t* board, uint8_t 
     return result == ESP_OK ? SQUID_OK : SQUID_ERR_IO;
 }
 
+/* Sets the output bits in `mask` to `values`, through the application's function if
+ * it gave one. Writes only when a level changes. */
 static squid_err_t set_expander_outputs(squid_metalio_plus_t* board, uint16_t mask, uint16_t values) {
     if (board->config.expander_set_outputs) {
         return board->config.expander_set_outputs(board->config.expander_context, mask, values);
@@ -93,6 +96,7 @@ static squid_err_t set_expander_outputs(squid_metalio_plus_t* board, uint16_t ma
     return result;
 }
 
+/* Reads all 16 input bits, through the application's function if it gave one. */
 static squid_err_t read_expander_inputs(squid_metalio_plus_t* board, uint16_t* inputs_out) {
     if (board->config.expander_read_inputs) {
         return board->config.expander_read_inputs(board->config.expander_context, inputs_out);
@@ -148,6 +152,7 @@ static void drive_low(int gpio_number) {
     gpio_set_level((gpio_num_t)gpio_number, 0);
 }
 
+/* squid_board_ops_t.set_output_enable: XOE and MODE follow `enabled` together. */
 static void set_output_enable(void* context, bool enabled) {
     (void)context;
     gpio_set_level((gpio_num_t)SQUID_METALIO_PLUS_GPIO_OUTPUT_ENABLE, enabled ? 1 : 0);
@@ -165,6 +170,7 @@ static void power_off_locked(squid_metalio_plus_t* board) {
     board->powered = false;
 }
 
+/* squid_board_ops_t.power_off. */
 static void power_off(void* context) {
     squid_metalio_plus_t* board = context;
     xSemaphoreTake(board->power_lock, portMAX_DELAY);
@@ -172,6 +178,7 @@ static void power_off(void* context) {
     xSemaphoreGive(board->power_lock);
 }
 
+/* Polls the power chip's PWR_GOOD line (via the expander) until it is high. */
 static squid_err_t wait_power_good_pin(squid_metalio_plus_t* board, uint32_t timeout_ms) {
     TickType_t start = xTaskGetTickCount();
     do {
@@ -234,6 +241,7 @@ static squid_err_t power_on_once(squid_metalio_plus_t* board) {
     return SQUID_OK;
 }
 
+/* squid_board_ops_t.power_on: the power-up sequence, retried after a failure. */
 static squid_err_t power_on(void* context) {
     squid_metalio_plus_t* board = context;
     xSemaphoreTake(board->power_lock, portMAX_DELAY);
@@ -288,6 +296,8 @@ done:
     return result;
 }
 
+/* Sets up register access to the power chip and the expander: the application's
+ * functions where it gave them, otherwise devices on the I2C bus. */
 static squid_err_t create_i2c_devices(squid_metalio_plus_t* board) {
     bool application_reaches_power_chip = board->config.power_chip_read_register != NULL;
     bool application_drives_expander = board->config.expander_set_outputs != NULL;

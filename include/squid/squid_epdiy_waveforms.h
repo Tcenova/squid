@@ -1,4 +1,4 @@
-/*
+/** @file
  * squid: epdiy's waveform tables (vendored, unmodified, under
  * third_party/epdiy_waveforms; LGPL-3.0, see PROVENANCE.md there).
  *

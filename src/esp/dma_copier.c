@@ -28,6 +28,7 @@ struct squid_dma_copier {
     squid_row_copier_t interface;
 };
 
+/* Interrupt callback of one finished copy: counts it on the semaphore. */
 static bool on_copy_done(async_memcpy_handle_t handle, async_memcpy_event_t* event, void* argument) {
     (void)handle;
     (void)event;
@@ -37,12 +38,14 @@ static bool on_copy_done(async_memcpy_handle_t handle, async_memcpy_event_t* eve
     return higher_priority_task_woken == pdTRUE;
 }
 
+/* squid_row_copier_t.begin_frame. */
 static void copier_begin_frame(void* context) {
     squid_dma_copier_t* copier = context;
     copier->started = 0;
     copier->completed = 0;
 }
 
+/* squid_row_copier_t.start_copy. */
 static squid_err_t copier_start(void* context, void* destination, const void* source, size_t size) {
     squid_dma_copier_t* copier = context;
     /* esp_async_memcpy takes a non-const source; it only reads it. */
@@ -53,6 +56,7 @@ static squid_err_t copier_start(void* context, void* destination, const void* so
     return SQUID_OK;
 }
 
+/* squid_row_copier_t.wait_copies: takes one completion per copy still owed. */
 static squid_err_t copier_wait(void* context, uint32_t copy_count) {
     squid_dma_copier_t* copier = context;
     if (copy_count > copier->started) return SQUID_ERR_ARG;

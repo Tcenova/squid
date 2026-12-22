@@ -32,6 +32,7 @@ typedef struct {
     char sequence[256];
 } level_drive_t;
 
+/* Counts the pushes of one transition and writes its phase sequence as text. */
 static void describe_transition(const squid_waveform_phases_t* phases, uint8_t start_level,
                                 uint8_t target_level, level_drive_t* drive_out) {
     drive_out->black_frames = 0;
@@ -70,6 +71,7 @@ static void describe_transition(const squid_waveform_phases_t* phases, uint8_t s
     }
 }
 
+/* Prints one table's transitions from `start_level` to every level. */
 static void report_table(const char* name, const squid_waveform_phases_t* phases,
                          uint8_t start_level) {
     if (!phases) {

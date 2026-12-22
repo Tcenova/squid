@@ -12,6 +12,7 @@
  * near-white in roughly 20 pushes, about the length of a DU waveform. */
 #define DEFAULT_PUSH_STRENGTH 0.15f
 
+/* Pixels in the model. */
 static size_t pixel_count(const squid_sim_panel_t* panel) {
     return (size_t)panel->width * (size_t)panel->height;
 }

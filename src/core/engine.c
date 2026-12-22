@@ -103,6 +103,7 @@ typedef struct {
     int bottom; /* exclusive */
 } group_area_t;
 
+/* True when `pointer` is a multiple of `alignment` (a power of two). */
 static bool is_aligned(const void* pointer, uintptr_t alignment) {
     return ((uintptr_t)pointer & (alignment - 1)) == 0;
 }
@@ -256,6 +257,7 @@ static bool resolve_area(const squid_engine_t* engine, const squid_rect_t* reque
     return true;
 }
 
+/* Row `row` of a full 4-bit image (target or glass state). */
 static const uint8_t* image_row(const squid_engine_t* engine, const uint8_t* image, int row) {
     return image + (size_t)row * engine->image_row_bytes;
 }
@@ -265,6 +267,7 @@ static const uint8_t* target_image_row(const squid_engine_t* engine, const uint8
     return target_image + (size_t)row * engine->target_row_stride;
 }
 
+/* Loads 4 bytes the caller knows are 4-byte aligned. */
 static uint32_t load_word(const uint8_t* aligned_bytes) {
     uint32_t value;
     memcpy(&value, __builtin_assume_aligned(aligned_bytes, 4), sizeof(value));
@@ -499,6 +502,7 @@ static int analyze_rows(squid_engine_t* engine, const uint8_t* target_image,
     return dirty_row_count;
 }
 
+/* True when the analysis found a pixel to drive in `row`. */
 static bool row_is_dirty(const squid_engine_t* engine, int row) {
     return engine->row_spans[row].end_group > engine->row_spans[row].first_group;
 }
@@ -751,6 +755,7 @@ static squid_err_t render_frame(squid_engine_t* engine, const squid_phase_tables
     return SQUID_OK;
 }
 
+/* A queueing sink (see squid_frame_sink_t) has both stream functions. */
 static bool sink_queues_frames(const squid_frame_sink_t* sink) {
     return sink->wait_until_pending && sink->finish;
 }

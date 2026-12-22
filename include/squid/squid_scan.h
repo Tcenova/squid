@@ -1,4 +1,4 @@
-/*
+/** @file
  * squid: hardware scan backend (ESP-IDF only).
  *
  * Sends frames of drive rows to a raw-parallel panel with almost no CPU work:
@@ -33,7 +33,7 @@
  *   SPV   ‾‾\_____________ ... (line 0 only) ... ____/‾‾‾‾
  *   XLE   ________/‾‾‾‾\____________________________________
  *   CKV   ‾‾‾‾‾‾‾‾‾‾\___________/‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾‾
- *         |<offset>|            (low for gate_clock_low_ns)
+ *         |-offset-|            (low for gate_clock_low_ns)
  *
  *   - line start: SPV (VSYNC) changes here
  *   - XLE starts latch_offset_clocks later, so SPV's edges clear CKV's low
@@ -58,23 +58,25 @@
 extern "C" {
 #endif
 
+/** Widest data bus the pin table holds. */
 #define SQUID_SCAN_MAX_DATA_PINS 16
 
-/* GPIO numbers of the panel signals. */
+/** GPIO numbers of the panel signals. */
 typedef struct {
-    int data_gpios[SQUID_SCAN_MAX_DATA_PINS]; /* D0 first; panel.bus_width_bits are used */
-    int pixel_clock_gpio;  /* XCL */
-    int latch_enable_gpio; /* XLE; also read back to restart the CKV timer */
-    int start_line_gpio;   /* XSTL */
-    int gate_start_gpio;   /* SPV */
-    int gate_clock_gpio;   /* CKV */
+    int data_gpios[SQUID_SCAN_MAX_DATA_PINS]; /**< D0 first; panel.bus_width_bits are used */
+    int pixel_clock_gpio;  /**< XCL */
+    int latch_enable_gpio; /**< XLE; also read back to restart the CKV timer */
+    int start_line_gpio;   /**< XSTL */
+    int gate_start_gpio;   /**< SPV */
+    int gate_clock_gpio;   /**< CKV */
 } squid_scan_pins_t;
 
+/** Scan backend options. Zero-initialise, then set panel and pins. */
 typedef struct {
-    const squid_panel_timing_t* panel;
-    squid_scan_pins_t pins;
+    const squid_panel_timing_t* panel; /**< panel timing; must outlive the scan */
+    squid_scan_pins_t pins;            /**< where the panel signals are wired */
 
-    /*
+    /**
      * How long after XLE starts CKV falls. 0 selects as soon as the timer,
      * restarted by XLE, can (~60 ns). CKV then stays low for the panel's
      * gate_clock_low_ns, which must outlast XLE: a gate line is on while CKV
@@ -82,7 +84,7 @@ typedef struct {
      */
     uint32_t gate_clock_fall_delay_ns;
 
-    /*
+    /**
      * Experimental: start frames the way freeink's working S31 driver does.
      * CKV idles high, and stays high with no edges while SPV is low (no XLE
      * in the SPV and final lines), and each frame is started on its own (a
@@ -91,7 +93,7 @@ typedef struct {
      */
     bool gate_start_while_clock_high;
 
-    /*
+    /**
      * How far into each line XLE starts, in pixel clocks (LCD_CAM's HSYNC
      * position). SPV (VSYNC) changes at the line start, so this keeps its
      * edges clear of CKV's low pulse around XLE, as the panel's SPV setup and
@@ -100,51 +102,57 @@ typedef struct {
      */
     uint8_t latch_offset_clocks;
 
-    /*
+    /**
      * Set when drive rows may live in PSRAM. The DMA is then allowed to read
      * external memory; rows in internal RAM work either way.
      */
     bool rows_may_be_in_external_memory;
 } squid_scan_config_t;
 
+/** Counters since squid_scan_create(), and timings of the last stream. */
 typedef struct {
-    uint32_t scans;            /* frames queued (squid_scan_queue_frame calls, also via squid_scan_frame) */
-    uint32_t streams;          /* streams ended by squid_scan_finish */
-    uint32_t frames_scanned;   /* frames sent, repeats and filler frames included */
-    uint32_t underruns;        /* LCD FIFO underruns seen (should stay 0) */
-    uint32_t timeouts;         /* streams stopped because frames did not finish in time */
-    /*
+    uint32_t scans;            /**< frames queued (squid_scan_queue_frame calls, also via squid_scan_frame) */
+    uint32_t streams;          /**< streams ended by squid_scan_finish */
+    uint32_t frames_scanned;   /**< frames sent, repeats and filler frames included */
+    uint32_t underruns;        /**< LCD FIFO underruns seen (should stay 0) */
+    uint32_t timeouts;         /**< streams stopped because frames did not finish in time */
+    /**
      * All-hold filler frames: the next frame was not queued by the decision
      * point (three quarters into the frame before). Each one delays the
      * update by a frame but keeps the frame period exact.
      */
     uint32_t late_frames;
-    /* Frames that ended before their decision point had run (should stay 0:
+    /** Frames that ended before their decision point had run (should stay 0:
      * the DMA then followed a stale link). */
     uint32_t missed_decisions;
-    uint32_t last_scan_us;     /* duration of the last squid_scan_queue_frame call, waiting included */
-    uint32_t last_prepare_us;  /* part of it spent on cache write-back and DMA list setup */
-    /* The last stream, measured between frame-end interrupts. */
-    uint32_t last_stream_frames;
-    uint32_t last_stream_shortest_frame_us;
-    uint32_t last_stream_longest_frame_us;
-    uint32_t last_stream_average_frame_us; /* first to last frame end, over the frames between */
+    uint32_t last_scan_us;     /**< duration of the last squid_scan_queue_frame call, waiting included */
+    uint32_t last_prepare_us;  /**< part of it spent on cache write-back and DMA list setup */
+    /** The last stream, measured between frame-end interrupts. */
+    uint32_t last_stream_frames;            /**< frame-end interrupts in the last stream */
+    uint32_t last_stream_shortest_frame_us; /**< shortest time between two frame ends */
+    uint32_t last_stream_longest_frame_us;  /**< longest time between two frame ends */
+    uint32_t last_stream_average_frame_us; /**< first to last frame end, over the frames between */
 } squid_scan_stats_t;
 
+/** The scan backend: the claimed peripherals and its DMA lists. */
 typedef struct squid_scan squid_scan_t;
 
-/*
+/**
  * Claims LCD_CAM, one GDMA channel and one MCPWM timer/operator/generator
  * (group 0), and routes the pins. Returns SQUID_ERR_TIMING when the panel
  * timing cannot be met, SQUID_ERR_ARG on an unsupported target.
  */
 squid_err_t squid_scan_create(const squid_scan_config_t* config, squid_scan_t** scan_out);
+/** Stops the scan and releases the peripherals. NULL is allowed. */
 void squid_scan_destroy(squid_scan_t* scan);
 
-/* The timing the hardware was programmed with (achieved pixel clock etc.). */
+/** The timing the hardware was programmed with (achieved pixel clock etc.). */
 const squid_scan_timing_t* squid_scan_get_timing(const squid_scan_t* scan);
 
-/*
+/** Most squid_scan_queue_frame() calls queued at once (one DMA list each). */
+#define SQUID_SCAN_QUEUE_SLOTS 3
+
+/**
  * Frames are scanned as a stream: queued frames follow each other in
  * hardware with no gap, so the frame period stays exactly the panel timing's
  * frame_us (11.76 ms for 85 Hz) across a whole update. The waveforms assume
@@ -156,8 +164,9 @@ const squid_scan_timing_t* squid_scan_get_timing(const squid_scan_t* scan);
  * 8-bit bus and 4-byte aligned; rows may repeat, e.g. one shared all-hold
  * row) and returns once they are queued. A stopped stream starts when the
  * queue is full or someone waits (squid_scan_wait_until_pending,
- * squid_scan_finish), so it begins with as many frames ready as possible. The pointer table is only read during the call; the row data must
- * stay unchanged until the frames have been scanned. At most
+ * squid_scan_finish), so it begins with as many frames ready as possible.
+ * The pointer table is only read during the call; the row data must stay
+ * unchanged until the frames have been scanned. At most
  * SQUID_SCAN_QUEUE_SLOTS calls are queued at a time: the call waits for a slot.
  *
  * Once running, a frame queued later than three quarters into the frame
@@ -169,24 +178,25 @@ const squid_scan_timing_t* squid_scan_get_timing(const squid_scan_t* scan);
  * it returns once every queued frame has been scanned and the scan stopped.
  * One task at a time may use these.
  */
-#define SQUID_SCAN_QUEUE_SLOTS 3
-
 squid_err_t squid_scan_queue_frame(squid_scan_t* scan, const uint8_t* const* rows, int row_count,
                                int repeat_count);
+/** Returns once at most `pending_calls_allowed` queued calls are unscanned. */
 squid_err_t squid_scan_wait_until_pending(squid_scan_t* scan, int pending_calls_allowed);
+/** Ends the stream: returns once every queued frame is scanned and the scan has stopped. */
 squid_err_t squid_scan_finish(squid_scan_t* scan);
 
-/*
+/**
  * Queues `repeat_count` frames of `rows` and finishes the stream: returns
  * when the last frame has been scanned (also any frames queued before).
  */
 squid_err_t squid_scan_frame(squid_scan_t* scan, const uint8_t* const* rows, int row_count,
                          int repeat_count);
 
-/* A frame sink for squid_engine_update() that queues frames on this backend's
+/** A frame sink for squid_engine_update() that queues frames on this backend's
  * stream (synchronous with gate_start_while_clock_high). */
 squid_frame_sink_t squid_scan_sink(squid_scan_t* scan);
 
+/** Copies the counters into `stats_out`. */
 void squid_scan_get_stats(const squid_scan_t* scan, squid_scan_stats_t* stats_out);
 
 #ifdef __cplusplus

@@ -1,4 +1,4 @@
-/*
+/** @file
  * squid: scan timing model.
  *
  * A panel is described with datasheet-style numbers (squid_panel_timing_t).
@@ -27,57 +27,60 @@
 extern "C" {
 #endif
 
+/** A panel's timing, in datasheet terms. */
 typedef struct {
-    const char* name;
-    uint16_t width;       /* pixels per row along the source drivers */
-    uint16_t height;      /* rows (gate lines) */
-    uint8_t bus_width_bits; /* data bus width: 8 or 16 */
+    const char* name;     /**< for logs and reports */
+    uint16_t width;       /**< pixels per row along the source drivers */
+    uint16_t height;      /**< rows (gate lines) */
+    uint8_t bus_width_bits; /**< data bus width: 8 or 16 */
 
-    /* Horizontal timing, in pixel clocks. */
-    uint32_t pixel_clock_hz;      /* requested XCL frequency */
-    uint16_t latch_enable_clocks; /* XLE high time */
-    uint16_t back_porch_clocks;   /* from the end of XLE to the first data clock */
-    uint16_t dummy_clocks;        /* extra clocks after the data, before the next XLE */
-    bool round_line_to_whole_us;  /* round the line period up to whole microseconds,
+    /** Horizontal timing, in pixel clocks. */
+    uint32_t pixel_clock_hz;      /**< requested XCL frequency */
+    uint16_t latch_enable_clocks; /**< XLE high time */
+    uint16_t back_porch_clocks;   /**< from the end of XLE to the first data clock */
+    uint16_t dummy_clocks;        /**< extra clocks after the data, before the next XLE */
+    bool round_line_to_whole_us;  /**< round the line period up to whole microseconds,
                                      as epdiy does (its gate-clock generator counts µs) */
 
-    /* Vertical timing, in lines. */
-    uint8_t lead_in_lines;  /* lines from SPV to the first data row */
-    uint8_t trailing_lines; /* extra CKV pulses after the last row */
+    /** Vertical timing, in lines. */
+    uint8_t lead_in_lines;  /**< lines from SPV to the first data row */
+    uint8_t trailing_lines; /**< extra CKV pulses after the last row */
 
-    /* Panel limits. 0 means unknown, and the check is skipped. */
+    /** Panel limits. 0 means unknown, and the check is skipped. */
     uint32_t max_pixel_clock_hz;
-    uint16_t min_latch_enable_ns;
-    uint16_t min_gate_clock_high_ns;
-    uint16_t min_gate_clock_low_ns;
-    uint32_t max_gate_clock_hz;
-    uint16_t max_frame_rate_hz; /* the line is stretched until the frame rate is within this */
+    uint16_t min_latch_enable_ns;    /**< shortest XLE high time */
+    uint16_t min_gate_clock_high_ns; /**< shortest CKV high time */
+    uint16_t min_gate_clock_low_ns;  /**< shortest CKV low time */
+    uint32_t max_gate_clock_hz;      /**< fastest CKV (one period per line) */
+    uint16_t max_frame_rate_hz; /**< the line is stretched until the frame rate is within this */
 } squid_panel_timing_t;
 
+/** The timing the scan backend programs, derived by squid_timing_derive(). */
 typedef struct {
-    uint32_t pixel_clock_hz; /* achieved frequency, after the integer clock divider */
-    uint32_t data_clocks;    /* clocks per row of pixel data */
-    uint32_t latch_enable_clocks;
-    uint32_t back_porch_clocks;
-    uint32_t front_porch_clocks; /* everything after the data window */
-    uint32_t line_clocks;
-    uint32_t line_ns;
-    uint32_t gate_clock_high_ns;
-    uint32_t gate_clock_low_ns;
-    uint32_t frame_lines; /* lead-in + rows + trailing lines */
-    uint32_t frame_us;
-    uint32_t frame_rate_millihertz;
+    uint32_t pixel_clock_hz; /**< achieved frequency, after the integer clock divider */
+    uint32_t data_clocks;    /**< clocks per row of pixel data */
+    uint32_t latch_enable_clocks; /**< XLE high time */
+    uint32_t back_porch_clocks;   /**< from the end of XLE to the first data clock */
+    uint32_t front_porch_clocks; /**< everything after the data window */
+    uint32_t line_clocks;         /**< whole line: XLE + back porch + data + front porch */
+    uint32_t line_ns;             /**< line period */
+    uint32_t gate_clock_high_ns;  /**< CKV high time per line */
+    uint32_t gate_clock_low_ns;   /**< CKV low time per line */
+    uint32_t frame_lines; /**< lead-in + rows + trailing lines */
+    uint32_t frame_us;            /**< frame period: frame_lines * line_ns */
+    uint32_t frame_rate_millihertz; /**< 1 / frame period, in mHz */
 } squid_scan_timing_t;
 
+/** Most problems one squid_timing_report_t lists. */
 #define SQUID_TIMING_MAX_ISSUES 8
 
-/* Human-readable descriptions of every limit the derived timing violates. */
+/** Human-readable descriptions of every limit the derived timing violates. */
 typedef struct {
-    int issue_count;
-    const char* issues[SQUID_TIMING_MAX_ISSUES];
+    int issue_count;                             /**< entries used in issues */
+    const char* issues[SQUID_TIMING_MAX_ISSUES]; /**< static strings, one per violated limit */
 } squid_timing_report_t;
 
-/*
+/**
  * peripheral_clock_hz: the clock feeding the LCD peripheral (for example
  * 160 MHz on the ESP32-S31). The divider is an integer, so the achieved pixel
  * clock is peripheral_clock_hz / ceil(peripheral_clock_hz / requested): never
@@ -88,9 +91,9 @@ typedef struct {
 squid_err_t squid_timing_derive(const squid_panel_timing_t* panel, uint32_t peripheral_clock_hz,
                             squid_scan_timing_t* timing_out, squid_timing_report_t* report_out);
 
-/* Panel presets. The source of every number is documented in src/core/panels.c. */
-extern const squid_panel_timing_t squid_panel_ED047TC2_1216; /* Metalio E-Ink4-Plus glass */
-extern const squid_panel_timing_t squid_panel_ED047TC1;      /* 960 x 540, from its datasheet */
+/** Panel presets. The source of every number is documented in src/core/panels.c. */
+extern const squid_panel_timing_t squid_panel_ED047TC2_1216; /**< Metalio E-Ink4-Plus glass */
+extern const squid_panel_timing_t squid_panel_ED047TC1;      /**< 960 x 540, from its datasheet */
 
 #ifdef __cplusplus
 }

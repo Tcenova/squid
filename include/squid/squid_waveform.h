@@ -1,4 +1,4 @@
-/*
+/** @file
  * squid: read access to waveform tables.
  *
  * A waveform says, for every frame ("phase") of an update, which way to push a
@@ -29,24 +29,24 @@ extern "C" {
 
 struct EpdWaveform;
 struct EpdWaveformPhases;
-typedef struct EpdWaveform squid_waveform_t;               /* a whole waveform file */
-typedef struct EpdWaveformPhases squid_waveform_phases_t;  /* one mode at one temperature */
+typedef struct EpdWaveform squid_waveform_t;               /**< a whole waveform file */
+typedef struct EpdWaveformPhases squid_waveform_phases_t;  /**< one mode at one temperature */
 
-/* Mode numbers, as stored in the tables' `type` field (epdiy numbering). */
+/** Mode numbers, as stored in the tables' `type` field (epdiy numbering). */
 enum {
     SQUID_MODE_INIT = 0x0,
-    SQUID_MODE_DU = 0x1,         /* direct update: fast, black/white only */
-    SQUID_MODE_GC16 = 0x2,       /* 16-level gray, clears ghosting (flashes) */
+    SQUID_MODE_DU = 0x1,         /**< direct update: fast, black/white only */
+    SQUID_MODE_GC16 = 0x2,       /**< 16-level gray, clears ghosting (flashes) */
     SQUID_MODE_GC16_FAST = 0x3,
     SQUID_MODE_A2 = 0x4,
-    SQUID_MODE_GL16 = 0x5,       /* 16-level gray, no flash, for text on white */
+    SQUID_MODE_GL16 = 0x5,       /**< 16-level gray, no flash, for text on white */
     SQUID_MODE_GL16_FAST = 0x6,
     SQUID_MODE_DU4 = 0x7,
     SQUID_MODE_GL4 = 0xA,
     SQUID_MODE_GL16_INV = 0xB,
 };
 
-/*
+/**
  * Transition index: one byte naming a pixel's (target level, current level)
  * pair. It is the index into a phase lookup table (see squid_pixels.h).
  */
@@ -60,13 +60,13 @@ static inline uint8_t squid_transition_current(uint8_t transition_index) {
     return (uint8_t)(transition_index & 0x0F);
 }
 
-/*
+/**
  * A set of transitions (256 possible), one bit each. The engine collects the
  * transitions present in an update so the planner can ignore table entries no
  * pixel uses.
  */
 typedef struct {
-    uint32_t bits[8];
+    uint32_t bits[8]; /**< bit (index & 31) of word (index >> 5) */
 } squid_transition_set_t;
 
 static inline void squid_transition_set_clear(squid_transition_set_t* set) {
@@ -83,7 +83,7 @@ static inline bool squid_transition_set_contains(const squid_transition_set_t* s
     return ((set->bits[transition_index >> 5] >> (transition_index & 31)) & 1u) != 0;
 }
 
-/*
+/**
  * The phase table for `mode` at `temperature_celsius`, or NULL if the waveform
  * has no such mode. The temperature range containing the temperature is used;
  * outside every range, the nearest range is used.
@@ -91,18 +91,18 @@ static inline bool squid_transition_set_contains(const squid_transition_set_t* s
 const squid_waveform_phases_t* squid_waveform_find_phases(const squid_waveform_t* waveform, int mode,
                                                       int temperature_celsius);
 
-/* Number of phases (frames) in a phase table; 0 for NULL. */
+/** Number of phases (frames) in a phase table; 0 for NULL. */
 int squid_waveform_phase_count(const squid_waveform_phases_t* phases);
 
-/* The table's per-phase on-time value, or -1 when the table has none (frames
+/** The table's per-phase on-time value, or -1 when the table has none (frames
  * are then all the same length, as in every Metalio table). */
 int squid_waveform_phase_time(const squid_waveform_phases_t* phases, int phase_index);
 
-/* The SQUID_DRIVE_* code for one transition in one phase. */
+/** The SQUID_DRIVE_* code for one transition in one phase. */
 uint8_t squid_waveform_drive_code(const squid_waveform_phases_t* phases, int phase_index,
                                 uint8_t current_level, uint8_t target_level);
 
-/*
+/**
  * True when two phases drive every transition in `transitions` the same way
  * and have the same on-time, so one rendered frame can stand for both.
  * `transitions` NULL means all 256 transitions.
@@ -110,7 +110,7 @@ uint8_t squid_waveform_drive_code(const squid_waveform_phases_t* phases, int pha
 bool squid_waveform_phases_drive_alike(const squid_waveform_phases_t* phases, int first_phase,
                                      int second_phase, const squid_transition_set_t* transitions);
 
-/* True when a phase holds every transition in `transitions` (NULL = all 256). */
+/** True when a phase holds every transition in `transitions` (NULL = all 256). */
 bool squid_waveform_phase_is_idle(const squid_waveform_phases_t* phases, int phase_index,
                                 const squid_transition_set_t* transitions);
 

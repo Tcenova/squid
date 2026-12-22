@@ -59,6 +59,7 @@ static inline uint32_t load_word(const uint8_t* aligned_bytes) {
     return value;
 }
 
+/* Stores 2 bytes at an address the caller knows is 2-byte aligned. */
 static inline void store_halfword(uint8_t* aligned_bytes, uint16_t value) {
     memcpy(__builtin_assume_aligned(aligned_bytes, 2), &value, sizeof(value));
 }

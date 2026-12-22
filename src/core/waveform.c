@@ -9,6 +9,7 @@
 /* Bytes per phase: 16 target levels x 16 current levels x 2 bits. */
 #define PHASE_BYTES 64
 
+/* The 64 packed bytes of one phase. */
 static const uint8_t* phase_bytes(const EpdWaveformPhases* phases, int phase_index) {
     return phases->luts + (size_t)phase_index * PHASE_BYTES;
 }

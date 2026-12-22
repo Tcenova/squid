@@ -23,6 +23,7 @@
 static uint32_t crc_table[256];
 static bool crc_table_ready;
 
+/* Fills the CRC-32 table (PNG polynomial) on first use. */
 static void build_crc_table(void) {
     if (crc_table_ready) return;
     for (uint32_t table_index = 0; table_index < 256; table_index++) {
@@ -35,6 +36,7 @@ static void build_crc_table(void) {
     crc_table_ready = true;
 }
 
+/* Extends a running CRC-32 over `length` bytes. */
 static uint32_t crc_update(uint32_t crc, const uint8_t* data, size_t length) {
     for (size_t byte_index = 0; byte_index < length; byte_index++) {
         crc = crc_table[(crc ^ data[byte_index]) & 0xFF] ^ (crc >> 8);
@@ -44,6 +46,7 @@ static uint32_t crc_update(uint32_t crc, const uint8_t* data, size_t length) {
 
 /* ---- byte output helpers ---- */
 
+/* Writes `value` as 4 big-endian bytes, as PNG stores numbers. */
 static void store_big_endian32(uint8_t* destination, uint32_t value) {
     destination[0] = (uint8_t)(value >> 24);
     destination[1] = (uint8_t)(value >> 16);

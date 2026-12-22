@@ -1,4 +1,4 @@
-/*
+/** @file
  * squid: what a board must provide besides the scan signals.
  *
  * A board owns the panel power supply (high voltage rails and VCOM) and the
@@ -26,19 +26,20 @@
 extern "C" {
 #endif
 
+/** Panel power and output-enable control, provided by a board. */
 typedef struct {
-    void* context;
+    void* context; /**< passed to every function */
 
-    /* Brings up the panel rails and VCOM. Leaves the outputs disabled. */
+    /** Brings up the panel rails and VCOM. Leaves the outputs disabled. */
     squid_err_t (*power_on)(void* context);
 
-    /* Disables the outputs, then drops VCOM and the rails. Always safe to call. */
+    /** Disables the outputs, then drops VCOM and the rails. Always safe to call. */
     void (*power_off)(void* context);
 
-    /* XOE and MODE together. */
+    /** XOE and MODE together. */
     void (*set_output_enable)(void* context, bool enabled);
 
-    /* Checks that the panel is powered and that the power supply has had no
+    /** Checks that the panel is powered and that the power supply has had no
      * fault since the last check. Returns SQUID_OK, or SQUID_ERR_POWER after
      * powering the panel off. Call it before and after each update: an error
      * after one means it may have been driven wrongly, so treat it like a

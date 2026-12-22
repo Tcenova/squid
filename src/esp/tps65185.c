@@ -14,6 +14,7 @@
 /* A thermistor conversion takes a few milliseconds. */
 #define TEMPERATURE_CONVERSION_TIMEOUT_MS 50
 
+/* squid_tps65185_t.read_register on an ESP-IDF I2C device. */
 static squid_err_t read_i2c_device_register(void* context, uint8_t register_address,
                                           uint8_t* value_out) {
     i2c_master_dev_handle_t device = context;
@@ -22,6 +23,7 @@ static squid_err_t read_i2c_device_register(void* context, uint8_t register_addr
     return result == ESP_OK ? SQUID_OK : SQUID_ERR_IO;
 }
 
+/* squid_tps65185_t.write_register on an ESP-IDF I2C device. */
 static squid_err_t write_i2c_device_register(void* context, uint8_t register_address,
                                            uint8_t value) {
     i2c_master_dev_handle_t device = context;
@@ -82,6 +84,7 @@ squid_err_t squid_tps65185_read_vcom_millivolts(const squid_tps65185_t* chip, in
     return SQUID_OK;
 }
 
+/* VCOM2 bits for a floating VCOM pin with the given averaging. */
 static uint8_t kickback_settings(int averaging_code) {
     return (uint8_t)(SQUID_TPS65185_VCOM2_HIGH_IMPEDANCE |
                      (averaging_code << SQUID_TPS65185_VCOM2_AVERAGE_SHIFT));
