@@ -519,7 +519,7 @@ static bool row_is_dirty(const squid_engine_t* engine, int row) {
 static const squid_waveform_phases_t* reschedule_to_start_at_once(squid_engine_t* engine,
                                                                 const EpdWaveformPhases* source,
                                                                 const squid_transition_set_t* present) {
-    if (source->phase_times) return source;
+    if (source->phase_times) return source; /* refused before this; kept for safety */
     const int phase_count = source->phases;
     int first_push[256];
     int sequence_length_max = 0;
@@ -795,34 +795,45 @@ static squid_err_t queue_frames(squid_engine_t* engine, const squid_waveform_pha
         stats->frames_scanned += run->frame_count;
     }
 
-    /*
-     * End with all-hold frames so every pixel is rewritten to 0 V: a pixel
-     * keeps the voltage of the last frame written to it, so without this the
-     * last push of a table that ends on a drive phase would keep acting after
-     * the update (until the charge leaks away or the panel powers down).
-     * These rows all point at the shared all-hold row: no buffer is needed.
-     */
-    if (engine->plan.run_count > 0) {
-        for (int row = 0; row < engine->height; row++) {
-            engine->frame_row_table[row] = engine->all_hold_row;
-        }
-        squid_err_t sink_result = sink->scan_frame(sink->context, engine->frame_row_table,
-                                                 engine->height, SQUID_ENGINE_DISCHARGE_FRAMES);
-        if (sink_result != SQUID_OK) return SQUID_ERR_SINK;
-        stats->frames_scanned += SQUID_ENGINE_DISCHARGE_FRAMES;
-        stats->discharge_frames = SQUID_ENGINE_DISCHARGE_FRAMES;
-    }
     return SQUID_OK;
 }
 
 /*
- * Pass 3: queue every frame, then, for a queueing sink, end the stream. The
- * stream is ended after an error too, so the hardware never keeps scanning.
+ * End with all-hold frames so every pixel is rewritten to 0 V: a pixel keeps
+ * the voltage of the last frame written to it, so without this the last push
+ * of a table that ends on a drive phase would keep acting after the update
+ * (until the charge leaks away or the panel powers down). These rows all
+ * point at the shared all-hold row: no buffer is needed.
+ */
+static squid_err_t queue_discharge_frames(squid_engine_t* engine, const squid_frame_sink_t* sink,
+                                          squid_update_stats_t* stats) {
+    for (int row = 0; row < engine->height; row++) {
+        engine->frame_row_table[row] = engine->all_hold_row;
+    }
+    squid_err_t sink_result = sink->scan_frame(sink->context, engine->frame_row_table,
+                                               engine->height, SQUID_ENGINE_DISCHARGE_FRAMES);
+    if (sink_result != SQUID_OK) return SQUID_ERR_SINK;
+    stats->frames_scanned += SQUID_ENGINE_DISCHARGE_FRAMES;
+    stats->discharge_frames = SQUID_ENGINE_DISCHARGE_FRAMES;
+    return SQUID_OK;
+}
+
+/*
+ * Pass 3: queue every frame, then the discharge frames, then, for a queueing
+ * sink, end the stream. After an error the discharge frames are still queued
+ * (if any drive frame was) and the stream still ended, so the hardware never
+ * keeps scanning and never stops on a drive frame.
  */
 static squid_err_t render_and_scan(squid_engine_t* engine, const squid_waveform_phases_t* phases,
                                  const uint8_t* target_image, bool drive_all_pixels,
                                  const squid_frame_sink_t* sink, squid_update_stats_t* stats) {
     squid_err_t result = queue_frames(engine, phases, target_image, drive_all_pixels, sink, stats);
+    /* After an error too, once any drive frame went out: a frame cut short
+     * must not leave its pixels at drive voltage. */
+    if (stats->frames_rendered > 0) {
+        squid_err_t discharge_result = queue_discharge_frames(engine, sink, stats);
+        if (result == SQUID_OK) result = discharge_result;
+    }
     if (sink_queues_frames(sink)) {
         squid_err_t finish_result = sink->finish(sink->context);
         if (result == SQUID_OK && finish_result != SQUID_OK) result = SQUID_ERR_SINK;
@@ -854,6 +865,9 @@ squid_err_t squid_engine_update(squid_engine_t* engine, const squid_update_reque
     const squid_waveform_phases_t* phases = squid_waveform_find_phases(
         request->waveform, request->mode, request->temperature_celsius);
     if (!phases) return SQUID_ERR_NOT_FOUND;
+    /* Every frame takes the panel's one frame period: per-phase times would
+     * be dropped, changing each push's length and the table's DC balance. */
+    if (phases->phase_times) return SQUID_ERR_ARG;
     stats.waveform_phases = squid_waveform_phase_count(phases);
 
     group_area_t area;

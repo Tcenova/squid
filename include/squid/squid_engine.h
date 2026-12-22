@@ -165,8 +165,8 @@ enum {
      * sequence, gaps inside it included; only the idle phases before its
      * first push go. The update is as long as the longest sequence present,
      * plus the table's trailing hold phases. Pixels then finish at different
-     * times during the update; the end state is the same. Ignored for tables
-     * with per-phase times (a shifted phase would get another phase's time).
+     * times during the update; the end state is the same. (Tables with
+     * per-phase times are refused; see squid_engine_update.)
      */
     SQUID_UPDATE_START_ALL_TRANSITIONS_AT_ONCE = 1u << 3,
     /**
@@ -234,7 +234,14 @@ void squid_engine_fill_glass_state(squid_engine_t* engine, uint8_t level);
  * Drive the panel from the glass state to the request's target image.
  * On success the glass state equals the target inside the area. If the sink
  * fails, the glass state is left unchanged and SQUID_ERR_SINK is returned; if
- * the row copier fails, the same with SQUID_ERR_IO.
+ * the row copier fails, the same with SQUID_ERR_IO. After a failure the engine
+ * still queues its discharge frame (when any drive frame was queued), so the
+ * panel is not left at drive voltage.
+ *
+ * Tables with per-phase times (EpdWaveformPhases.phase_times) are refused with
+ * SQUID_ERR_ARG: every frame is scanned at the panel's one frame period, so
+ * those times would be lost and the table's push lengths, and its DC balance,
+ * changed.
  *
  * `stats_out` (may be NULL) is filled in on failure too. If an update fails
  * with stats_out->frames_scanned > 0, part of it reached the panel: the panel

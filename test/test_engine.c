@@ -11,6 +11,7 @@
 #include "squid/squid_sim.h"
 #include "squid_metalio_tables.h"
 #include "test_framework.h"
+#include "test_waveforms.h"
 
 #define PANEL_WIDTH 64
 #define PANEL_HEIGHT 24
@@ -26,6 +27,7 @@ typedef struct {
     const uint8_t* first_zero_row_pointer;
     bool zero_rows_share_one_pointer;
     int fail_on_frame; /* return an error on this frame number (1-based); 0 = never */
+    bool last_frame_was_all_hold; /* of the frames accepted */
 } recording_sink_t;
 
 static squid_err_t recording_sink_scan_frame(void* context, const uint8_t* const* drive_rows,
@@ -34,6 +36,7 @@ static squid_err_t recording_sink_scan_frame(void* context, const uint8_t* const
     recorder->frames_received++;
     if (recorder->fail_on_frame == recorder->frames_received) return SQUID_ERR_SINK;
     recorder->scans_received += repeat_count;
+    recorder->last_frame_was_all_hold = true;
     for (int row = 0; row < row_count; row++) {
         bool row_is_all_hold = true;
         for (int pixel_index = 0; pixel_index < PANEL_WIDTH; pixel_index++) {
@@ -41,6 +44,7 @@ static squid_err_t recording_sink_scan_frame(void* context, const uint8_t* const
                 SQUID_DRIVE_HOLD) {
                 recorder->pixel_was_driven[row][pixel_index] = true;
                 row_is_all_hold = false;
+                recorder->last_frame_was_all_hold = false;
             }
         }
         if (row_is_all_hold) {
@@ -355,16 +359,45 @@ static void test_sink_failure_leaves_glass_state_unchanged(void) {
     squid_update_stats_t stats;
     memset(&stats, 0xA5, sizeof(stats));
     CHECK_EQUAL_INT(SQUID_ERR_SINK, squid_engine_update(engine, &request, &sink, &stats));
-    /* The stats say how far it got: the first run was scanned, the second refused. */
+    /* The stats say how far it got: the first run was scanned, the second
+     * refused, then the discharge frame went out all the same. */
     CHECK_EQUAL_INT(1, stats.frames_rendered);
     CHECK(stats.frames_scanned > 0);
-    CHECK_EQUAL_INT(recorder.frames_received - 1, stats.frames_scanned);
+    CHECK_EQUAL_INT(recorder.scans_received, stats.frames_scanned);
+    CHECK_EQUAL_INT(3, recorder.frames_received);
+    CHECK_EQUAL_INT(SQUID_ENGINE_DISCHARGE_FRAMES, stats.discharge_frames);
+    CHECK(recorder.last_frame_was_all_hold);
     const uint8_t* glass_state = squid_engine_glass_state(engine);
     bool glass_still_white = true;
     for (int byte_index = 0; byte_index < IMAGE_BYTES; byte_index++) {
         if (glass_state[byte_index] != 0xFF) glass_still_white = false;
     }
     CHECK(glass_still_white);
+    squid_engine_destroy(engine);
+}
+
+/* A table with per-phase times is refused before anything is scanned. */
+static void test_tables_with_phase_times_are_refused(void) {
+    squid_engine_t* engine = create_engine(SQUID_PACKING_FIRST_PIXEL_LOW_BITS);
+    static test_waveform_t timed_waveform;
+    test_waveform_init(&timed_waveform, SQUID_MODE_GC16, 1, 4);
+    for (int phase = 0; phase < 4; phase++) test_waveform_set_toward_target(&timed_waveform, 0, phase);
+    static const int phase_times[4] = {50, 120, 1200, 10};
+    timed_waveform.phases[0].phase_times = phase_times;
+    static uint8_t target_image[IMAGE_BYTES] __attribute__((aligned(4)));
+    fill_random_image(target_image);
+    squid_update_request_t request = make_request(target_image, SQUID_MODE_GC16);
+    request.waveform = test_waveform_get(&timed_waveform);
+    request.temperature_celsius = 2;
+    recording_sink_t recorder;
+    recording_sink_reset(&recorder, SQUID_PACKING_FIRST_PIXEL_LOW_BITS);
+    squid_frame_sink_t sink = recording_sink(&recorder);
+    CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_engine_update(engine, &request, &sink, NULL));
+    CHECK_EQUAL_INT(0, recorder.frames_received);
+    /* The same table without the times is accepted. */
+    timed_waveform.phases[0].phase_times = NULL;
+    CHECK_EQUAL_INT(SQUID_OK, squid_engine_update(engine, &request, &sink, NULL));
+    CHECK(recorder.frames_received > 0);
     squid_engine_destroy(engine);
 }
 
@@ -771,9 +804,17 @@ static void test_copier_failure_leaves_glass_state_unchanged(void) {
         static recording_sink_t recorder;
         memset(&recorder, 0, sizeof(recorder));
         squid_frame_sink_t sink = recording_sink(&recorder);
-        CHECK_EQUAL_INT(SQUID_ERR_IO, squid_engine_update(engine, &request, &sink, NULL));
+        squid_update_stats_t stats;
+        CHECK_EQUAL_INT(SQUID_ERR_IO, squid_engine_update(engine, &request, &sink, &stats));
         CHECK(memcmp(squid_engine_glass_state(engine), first_image, IMAGE_BYTES) == 0);
         CHECK_EQUAL_INT((int)test_copier.started, (int)test_copier.completed);
+        /* Once a drive frame went out, the update still ends at 0 V. */
+        if (stats.frames_rendered > 0) {
+            CHECK_EQUAL_INT(stats.frames_rendered + 1, recorder.frames_received);
+            CHECK(recorder.last_frame_was_all_hold);
+        } else {
+            CHECK_EQUAL_INT(0, recorder.frames_received);
+        }
         squid_engine_destroy(engine);
     }
 }
@@ -872,6 +913,7 @@ static void run_suite(void) {
     RUN_TEST(test_area_limits_driving_and_glass_state);
     RUN_TEST(test_no_change_scans_nothing);
     RUN_TEST(test_sink_failure_leaves_glass_state_unchanged);
+    RUN_TEST(test_tables_with_phase_times_are_refused);
     RUN_TEST(test_du_moves_pixels_toward_their_targets);
     RUN_TEST(test_every_frame_matches_waveform_table);
     RUN_TEST(test_start_all_transitions_at_once_keeps_each_sequence);
