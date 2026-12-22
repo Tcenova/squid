@@ -1,7 +1,8 @@
 /*
  * squid (MIT): access to Metalio's own waveform additions (the my_waveform*
  * files) through squid types. epdiy's tables are in squid_epdiy_tables.h.
- * License of the tables themselves: UNRESOLVED, see ../PROVENANCE.md.
+ * License of the tables themselves: see ../PROVENANCE.md (my_waveform*: MIT;
+ * my_gray8_*: Apache-2.0).
  */
 #pragma once
 

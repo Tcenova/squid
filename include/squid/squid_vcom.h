@@ -2,9 +2,9 @@
  * squid: VCOM estimate from kick-back drift measurements.
  *
  * Why: an E Ink panel's VCOM is set per panel at the factory ("assigned
- * value", usually printed on the flex cable). The ED047TC1 datasheet asks for
- * VCOM within +-0.1 V of it. The Metalio Plus does not store it anywhere we
- * can read, so we measure it.
+ * value", usually printed on the flex cable). Panel datasheets ask for it to be
+ * met closely (the ED047TC1's: within +-0.1 V). A board that does not store it
+ * anywhere readable (the tested board does not) has to measure it.
  *
  * How (TPS65185 kick-back measurement, see squid_tps65185.h): drive VCOM at a
  * start level, let the backplane charge to it, then float the VCOM pin while

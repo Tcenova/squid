@@ -61,9 +61,9 @@ enum {
  * so it is a configuration parameter, not a property of the chip.
  */
 typedef enum {
-    /** byte = code0 | code1 << 2 | code2 << 4 | code3 << 6   (ESP32-S3 boards) */
+    /** byte = code0 | code1 << 2 | code2 << 4 | code3 << 6 */
     SQUID_PACKING_FIRST_PIXEL_LOW_BITS = 0,
-    /** byte = code0 << 6 | code1 << 4 | code2 << 2 | code3   (Metalio ESP32-S31 board) */
+    /** byte = code0 << 6 | code1 << 4 | code2 << 2 | code3   (the tested ESP32-S31 board) */
     SQUID_PACKING_FIRST_PIXEL_HIGH_BITS = 1,
 } squid_code_packing_t;
 

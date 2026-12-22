@@ -56,6 +56,19 @@ ctest --test-dir build --output-on-failure
 idf.py -C examples/first_light set-target esp32s31 build flash monitor
 ```
 
+## Add squid to a project
+
+- **ESP-IDF:** squid is a component (`idf_component.yml`, `CMakeLists.txt` at
+  the top level). Put the repository (for example as a git submodule) in your
+  project's `components/` directory, or add its path to `EXTRA_COMPONENT_DIRS`
+  as the examples do.
+- **PlatformIO:** `library.json` builds the core, the ESP backend and the
+  vendored tables; add the repository as a library (`lib_deps` with a path or
+  git URL).
+- **Requirements:** ESP-IDF 6.1 (the version tested), PSRAM enabled
+  (`CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_USE_MALLOC=y`) for the image and frame
+  buffers. The examples' `sdkconfig.defaults` show a working set.
+
 ## Using squid
 
 A minimal display layer on the Metalio E-Ink4-Plus, condensed from
@@ -107,8 +120,9 @@ void display_setup(void) {
     squid_engine_create(&engine_config, &engine);
     squid_metalio_waveforms_init();
 
-    /* What the glass shows at boot is unknown: assume black, so the first
-     * update (with SQUID_UPDATE_DRIVE_ALL_PIXELS) drives every pixel. */
+    /* What the glass shows at boot is unknown. The first update must use
+     * SQUID_UPDATE_DRIVE_ALL_PIXELS so every pixel is driven; the assumed
+     * level only picks which table rows (from black) those drives use. */
     squid_engine_fill_glass_state(engine, SQUID_LEVEL_BLACK);
 }
 ```
@@ -150,6 +164,21 @@ A display layer that updates often can keep the panel powered between updates
 short idle time and calls `check_power` before each update. A panel must never
 stay powered without being scanned for long.
 
+**Rules:**
+
+- One update at a time per engine, and one task at a time on a scan backend.
+- `request.area` limits an update to a rectangle (widened horizontally to
+  multiples of 8 pixels); pixels outside it are not driven and keep their
+  glass state.
+- `SQUID_UPDATE_TARGET_IS_ONE_ROW` takes one row as the target of every row
+  (a clear to one level without a full image).
+- `SQUID_UPDATE_START_ALL_TRANSITIONS_AT_ONCE` starts every pixel's drive in
+  the first frame instead of after the table's leading idle frames. Each pixel
+  still gets its exact table sequence, so the drive (and its DC balance) is
+  unchanged; only when it happens moves.
+- Tables with per-phase times are refused (`SQUID_ERR_ARG`): squid scans every
+  frame at the panel's one frame period.
+
 To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 
 ## How an update works
@@ -157,8 +186,9 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 1. Compare the target image with the believed glass state: dirty rows and the
    set of transitions (target level, current level) present.
 2. Plan: merge consecutive waveform phases that drive the present transitions
-   alike into runs, and drop idle phases at the edges. A run is rendered once
-   and scanned `frame_count` times (on hardware, a DMA descriptor loop).
+   alike into runs, and drop idle phases at the start (trailing hold phases
+   are kept). A run is rendered once and scanned `frame_count` times (on
+   hardware, the same DMA list played again).
 3. Render each run into packed 2-bit drive codes; rows with nothing to drive
    point at one shared all-hold row.
    With a row copier (`squid_engine_config_t.row_copier`, on ESP32 the GDMA

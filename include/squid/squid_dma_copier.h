@@ -11,7 +11,7 @@
  * destination and size of every copy should be multiples of B; otherwise
  * esp_async_memcpy rejects the copy and the update ends with SQUID_ERR_IO. For
  * the engine that means: band_buffer aligned to B, and width a multiple of B
- * (1216 = 19 * 64, so B = 64 works for the Metalio panel).
+ * (1216 = 19 * 64, so B = 64 works for the tested 1216-pixel-wide panel).
  *
  * SPDX-License-Identifier: MIT
  */

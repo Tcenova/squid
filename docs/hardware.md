@@ -79,8 +79,9 @@ Some details matter:
 - **Auto-next-frame.** With this bit set, LCD_CAM starts the next frame as
   soon as one ends. The stream sets it at the start and clears it at the
   decision point of the last frame, so frames follow each other with no gap.
-- **HSYNC position.** SPV (VSYNC) changes at the start of a line. The panel
-  needs SPV to be stable for at least 100 ns before CKV falls. squid moves
+- **HSYNC position.** SPV (VSYNC) changes at the start of a line. The gate
+  driver needs SPV to be stable for a setup time before CKV falls (at least
+  100 ns for the example panel, from the datasheet of a related panel). squid moves
   XLE (HSYNC) far enough into the line with the HSYNC position register for
   about 400 ns of setup; CKV falls just after XLE starts. (At 20 MHz that is
   7 clocks, for 412 ns.)
@@ -246,7 +247,7 @@ sequenceDiagram
 
 `squid_dma_copier` implements it with ESP-IDF's `esp_async_memcpy` on an AXI
 GDMA channel, which writes the cached source back before each copy. On the
-ESP32-S3 the copier would use the AHB GDMA instead.
+ESP32-S3 the copier would use the AHB GDMA instead (built, never run).
 
 Banded rendering is optional and off unless a copier is configured. On the
 test board it made the render benchmark faster but brought no gain in a real
@@ -297,5 +298,8 @@ uses two more peripherals to measure squid's own output on the chip:
 | LCD_CAM frame end, once per frame | `lcd_interrupt_handler` (IRAM) | frame timing statistics, marks finished calls (wakes the task when a slot or frame buffer is free), sets the new frame's link to all-hold until its decision, stream stop |
 | Async memcpy done, once per band (optional) | `on_copy_done` | counts a finished copy |
 
-Both scan interrupts are cache-safe: they run correctly while flash is being
-written (for example while a file is saved), so the frame timing holds.
+Both scan interrupts are cache-safe: their code is in IRAM and their data in
+internal RAM, so they keep running while flash is being written (for example
+while a file is saved). The DMA reads frame rows from PSRAM, which on the
+ESP32-S31 has its own memory interface, separate from flash. The frame timing
+during long flash writes has not been measured yet.

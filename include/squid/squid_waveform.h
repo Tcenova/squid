@@ -14,7 +14,7 @@
  *   code  = (byte >> shift) & 3          (an SQUID_DRIVE_* value)
  *
  * The struct definitions live in the waveform shim header
- * (third_party/metalio_waveforms/include/.../epd_internals.h); this API only
+ * (third_party/epdiy_waveforms/include/boards/common/display/epdiy/epd_internals.h); this API only
  * handles them through pointers, so callers need not include it.
  *
  * SPDX-License-Identifier: MIT
@@ -95,7 +95,7 @@ const squid_waveform_phases_t* squid_waveform_find_phases(const squid_waveform_t
 int squid_waveform_phase_count(const squid_waveform_phases_t* phases);
 
 /** The table's per-phase on-time value, or -1 when the table has none (frames
- * are then all the same length, as in every Metalio table). */
+ * are then all the same length). The engine refuses tables that have them. */
 int squid_waveform_phase_time(const squid_waveform_phases_t* phases, int phase_index);
 
 /** The SQUID_DRIVE_* code for one transition in one phase. */

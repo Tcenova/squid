@@ -151,7 +151,7 @@ enum {
     /** Drive every pixel in the area, unchanged pixels included (a "full"
      * refresh). Default is differential: unchanged pixels and rows get no drive. */
     SQUID_UPDATE_DRIVE_ALL_PIXELS = 1u << 0,
-    /** Render every phase: no merging and no edge-idle skipping. Used by the
+    /** Render every phase: no merging and no leading-idle skipping. Used by the
      * tests as the reference to compare the planned path against. */
     SQUID_UPDATE_NO_PLANNING = 1u << 1,
     /** Keep idle phases at the start of the waveform (those at the end are
@@ -160,8 +160,8 @@ enum {
     /**
      * Start every transition's drive in the first frame, instead of where the
      * waveform table puts it. Tables line transitions up to finish together,
-     * so a short one waits idle phases before its first push (Metalio's GC16:
-     * 16-28 idle phases for black and white, which only the flash of
+     * so a short one waits idle phases before its first push (in one tested
+     * GC16 table: 16-28 idle phases for black and white, which only the flash of
      * unchanged pixels uses). Each pixel still gets exactly its table
      * sequence, gaps inside it included; only the idle phases before its
      * first push go. The update is as long as the longest sequence present,
@@ -182,7 +182,7 @@ enum {
 typedef struct {
     const uint8_t* target_image; /**< 4-bit image, same size as the panel (or one row, see
                                     SQUID_UPDATE_TARGET_IS_ONE_ROW), 4-byte aligned */
-    const squid_waveform_t* waveform; /**< tables to drive with (see squid_metalio_waveforms.h) */
+    const squid_waveform_t* waveform; /**< tables to drive with (see squid_waveform.h) */
     int mode;                    /**< SQUID_MODE_* */
     int temperature_celsius;     /**< picks the waveform's temperature range; the caller measures
                                     it (squid reads no sensor). 25 if none is available. */

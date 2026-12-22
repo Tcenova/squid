@@ -5,10 +5,11 @@
  * consecutive phases drive the transitions actually present in an update the
  * same way: DU is mostly repeats, and GC16 has long runs. The planner merges
  * those into runs: render the frame once, scan it `frame_count` times. On
- * hardware a repeat is a DMA descriptor loop, so it costs no CPU time.
+ * hardware a repeat plays the same DMA list again, so it costs no CPU time.
  *
- * It can also drop phases at the start and end of the waveform that drive
- * none of the present transitions; they would only add scan time.
+ * It can also drop phases at the start of the waveform that drive none of the
+ * present transitions; they would only add scan time. Trailing hold phases
+ * are always kept (see SQUID_PLAN_SKIP_IDLE_LEADING_PHASES).
  *
  * SPDX-License-Identifier: MIT
  */
@@ -21,7 +22,7 @@
 extern "C" {
 #endif
 
-/** Longest waveform the planner accepts. Metalio's longest has 48 phases. */
+/** Longest waveform the planner accepts (the longest vendored table has 48 phases). */
 #define SQUID_PLAN_MAX_PHASES 256
 
 /** Consecutive phases that render to the same frame. */
@@ -56,7 +57,7 @@ enum {
 
 /**
  * Plan the frames for one update. `transitions` NULL means all 256.
- * If every phase is idle and edge skipping is on, the plan has no runs.
+ * If every phase is idle and leading-idle skipping is on, the plan has no runs.
  */
 squid_err_t squid_frame_plan_build(const squid_waveform_phases_t* phases,
                                const squid_transition_set_t* transitions, unsigned plan_flags,

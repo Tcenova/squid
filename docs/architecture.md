@@ -146,7 +146,12 @@ hold phase is what takes the drive off the pixels.
 sequence to start in the first frame, instead of where the table puts it.
 Tables line transitions up to finish together, so a short transition
 normally waits through idle phases first. Each pixel still gets exactly its
-table's sequence; only the idle phases before its first push go away.
+table's sequence; only the idle phases before its first push go away, so
+the drive each pixel gets, and its DC balance, is unchanged.
+
+Every frame takes the panel's one frame period. Tables that give each phase
+its own time (`phase_times`) are refused with `SQUID_ERR_ARG` rather than
+scanned with their times dropped.
 
 ### 3. Rendering and scanning
 
@@ -202,8 +207,9 @@ them as a **stream**: one frame directly after the other, with no gap, so the
 frame period stays exact for the whole update (11,764 µs in the example).
 
 The backend has three **queue slots**, each with its own DMA list. Queueing a
-frame writes the row addresses into a free slot's list. This is the only
-per-frame CPU work in the backend; it touches no pixel data.
+frame writes the row addresses into a free slot's list and writes the rows
+back from the CPU cache (see [Memory](#memory)). That is the only per-frame
+CPU work in the backend; it reads and writes no pixel data itself.
 
 Three quarters of the way through every frame, a DMA interrupt (the
 **decision point**) chooses what the DMA reads after the current frame. It
@@ -275,8 +281,8 @@ and checks every limit it knows. A frame is made of:
 
 - line 0, which carries SPV;
 - all-hold lead-in lines, so that row 0 reaches the gate driver's first row
-  on the CKV pulse the panel's datasheet asks for (the 5th, on the example
-  panel);
+  on the CKV pulse the gate driver needs (the 5th for the example panel,
+  taken from the datasheet of a related panel and confirmed on hardware);
 - one line per panel row;
 - trailing lines, the last without data. Its XLE latches the last row.
 
@@ -350,7 +356,8 @@ backend writes its rows back from the CPU cache (`esp_cache_msync`).
 
 An example: a page turn in an e-reader application on the test panel, from
 its driver's log. 441 ms in all, for 32 scanned frames (32 x 11.76 ms =
-376 ms) of which 15 were rendered.
+376 ms) of which 15 were rendered. The steps below, as logged, cover 438 ms
+of it.
 
 | Step | Time |
 |---|---|

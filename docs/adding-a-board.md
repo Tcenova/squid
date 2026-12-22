@@ -113,7 +113,8 @@ Go to the next step only when the one before it passes.
    row 0 and column 0, a small one at the far corner, a 16-step grey ramp and
    a checkerboard. A cut border means a row or column offset. Check the
    packing as described above.
-4. **VCOM:** build `examples/first_light` with `FIRST_LIGHT_TEST=2`. It
+4. **VCOM:** set `#define FIRST_LIGHT_TEST 2` at the top of
+   `examples/first_light/main/first_light_main.c` and build it. It
    measures the panel's VCOM. Put the value in the board config (VCOM is
    different for every panel, so a product should measure and store it).
 

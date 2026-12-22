@@ -10,8 +10,8 @@
  *   VCOM_CTRL  high: drive VCOM
  *   PWR_GOOD   output: high when all rails are up
  *
- * How those lines are wired is board specific (on the Metalio E-Ink4-Plus
- * they hang off an I2C port expander), so this file only does the register
+ * How those lines are wired is board specific (on the tested board they
+ * hang off an I2C port expander), so this file only does the register
  * side; the board sequences the lines (see board_metalio_plus.c).
  *
  * Registers are reached through an squid_tps65185_t: two functions that read
@@ -55,8 +55,8 @@ typedef struct {
 #define SQUID_TPS65185_REGISTER_POWER_GOOD 0x0F     /**< PG: one power-good bit per rail */
 #define SQUID_TPS65185_REGISTER_REVISION 0x10       /**< REVID: chip revision */
 
-/** ENABLE: V3P3, VCOM, VDDH, VPOS, VEE and VNEG on (what the Metalio vendor
- * firmware writes). */
+/** ENABLE: V3P3, VCOM, VDDH, VPOS, VEE and VNEG on (what the tested board's
+ * vendor firmware writes). */
 #define SQUID_TPS65185_ENABLE_ALL_RAILS 0x3F
 
 /** ENABLE: STANDBY set, every enable cleared. The rails power down in the

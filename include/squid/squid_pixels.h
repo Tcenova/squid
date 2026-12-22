@@ -1,8 +1,8 @@
 /** @file
  * squid: row-level pixel kernels.
  *
- * These portable C functions are the reference implementations. Any SIMD
- * version written later (ESP32-S3 PIE, ESP32-S31 PIE) must produce
+ * These portable C functions are the reference implementations. The vector
+ * kernels (ESP32-S31 PIE: render_vector.c, analysis_vector.c) must produce
  * byte-identical output, and the unit tests compare against these.
  *
  * Per update, a row goes through two steps:

@@ -2,16 +2,19 @@
  * squid: hardware scan backend (ESP-IDF only).
  *
  * Sends frames of drive rows to a raw-parallel panel with almost no CPU work:
- * the CPU writes one DMA list item per line and starts the hardware, then
- * sleeps until the last repeat of the frame has been scanned.
+ * queueing a frame writes its row addresses into one of three DMA lists and
+ * returns; the hardware scans the queued frames back to back (see
+ * squid_scan_queue_frame).
  *
  * Peripheral mapping (ESP32-S31):
  *
  *   LCD_CAM in RGB mode    pixel clock -> XCL    HSYNC -> XLE
  *                          DE -> XSTL            VSYNC -> SPV
  *                          D0..D7 -> source data
- *   GDMA                   a list with one item per line, each pointing at a
- *                          drive row; the list loops for repeated frames
+ *   GDMA                   three slot lists and one all-hold list, one item
+ *                          per line, each pointing at a drive row; an
+ *                          interrupt 3/4 into each frame links the list
+ *                          playing to the next (itself for a repeat)
  *   MCPWM timer            CKV; restarted by every XLE rising edge, so it
  *                          cannot drift from the lines
  *
