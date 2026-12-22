@@ -102,6 +102,16 @@ static const char* TAG = "squid";
 /* DMA list items on the AXI GDMA are 8-byte aligned (as in esp_lcd). */
 #define DMA_LIST_ITEM_ALIGNMENT 8
 
+/*
+ * The all-hold list does not need an item per line: LCD_CAM cuts lines by its
+ * own timing, not by DMA items, so one item may carry several rows of zeros.
+ * Its items each read a block of this many zero rows (fewer if a block would
+ * not fit in one item), which takes the list from one item per line (16 bytes
+ * each, about 11 KB for the Plus) to one per block.
+ */
+#define HOLD_BLOCK_MAX_ROWS 8
+#define DMA_ITEM_MAX_BYTES 4032 /* below the GDMA item limit of 4095, a multiple of 64 */
+
 /* Burst length the DMA reads row data with. Rows are multiples of 16 bytes. */
 #define DMA_BURST_BYTES 16
 
@@ -170,10 +180,11 @@ struct squid_scan {
     frame_list_t hold_list;
     uintptr_t dma_item_stride; /* bytes from one list item to the next (same in every list) */
     int decision_line; /* list item carrying the EOF mark (DECISION_POINT_PERCENT_OF_ROWS) */
+    int hold_block_rows; /* zero rows behind hold_row, read by each item of hold_list */
     int data_line_count;
     int leading_hold_lines;  /* all-hold lines between SPV and the first row */
     int trailing_hold_lines; /* all-hold lines after the last row */
-    uint8_t* hold_row;       /* row_bytes of zeros: every pixel holds */
+    uint8_t* hold_row;       /* hold_block_rows * row_bytes of zeros: every pixel holds */
 
     /* MCPWM: CKV */
     mcpwm_timer_handle_t gate_clock_timer;
@@ -558,6 +569,44 @@ static squid_err_t install_lcd_interrupt(squid_scan_t* scan) {
     return SQUID_OK;
 }
 
+/*
+ * Creates one DMA list with an item per mount and checks that ESP-IDF laid it
+ * out as the stream expects: it writes links (and, in slot lists, row
+ * addresses) straight into the items, so the tail must loop to the head, each
+ * item must hold the buffer it was mounted with (one item per mount), and the
+ * items must not sit behind a cache.
+ */
+static squid_err_t create_frame_list(const gdma_buffer_mount_config_t* mounts, int mount_count,
+                                     frame_list_t* frame_list_out) {
+    gdma_link_list_config_t list_config = {
+        .item_alignment = DMA_LIST_ITEM_ALIGNMENT,
+        .num_items = (size_t)mount_count,
+        .flags.check_owner = false,
+    };
+    esp_err_t esp_result = gdma_new_link_list(&list_config, &frame_list_out->list);
+    if (esp_result == ESP_OK) {
+        esp_result = gdma_link_mount_buffers(frame_list_out->list, 0, mounts, (size_t)mount_count, NULL);
+    }
+    if (esp_result != ESP_OK) {
+        ESP_LOGE(TAG, "create and mount a DMA list: %s", esp_err_to_name(esp_result));
+        return SQUID_ERR_STATE;
+    }
+    frame_list_out->head = gdma_link_get_head_addr(frame_list_out->list);
+    uintptr_t tail_item = gdma_link_get_item_addr(frame_list_out->list, -1);
+    frame_list_out->tail_next_link = (volatile uintptr_t*)(tail_item + DMA_ITEM_NEXT_LINK_OFFSET);
+    bool laid_out_as_expected = *frame_list_out->tail_next_link == frame_list_out->head &&
+                                esp_cache_get_line_size_by_addr((const void*)tail_item) == 0;
+    for (int item = 0; item < mount_count && laid_out_as_expected; item++) {
+        uintptr_t buffer_field = gdma_link_get_item_addr(frame_list_out->list, item) + DMA_ITEM_BUFFER_OFFSET;
+        laid_out_as_expected = *(volatile uintptr_t*)buffer_field == (uintptr_t)mounts[item].buffer;
+    }
+    if (!laid_out_as_expected) {
+        ESP_LOGE(TAG, "DMA list items are not laid out as this backend expects");
+        return SQUID_ERR_STATE;
+    }
+    return SQUID_OK;
+}
+
 static squid_err_t create_dma(squid_scan_t* scan) {
     gdma_channel_alloc_config_t channel_config = {.flags.isr_cache_safe = true};
     RETURN_ON_ESP_ERROR(gdma_new_axi_channel(&channel_config, &scan->dma_channel, NULL),
@@ -580,6 +629,13 @@ static squid_err_t create_dma(squid_scan_t* scan) {
     };
     RETURN_ON_ESP_ERROR(gdma_config_transfer(scan->dma_channel, &transfer), "configure DMA");
 
+    /* The shared block of zero rows: the slot lists' hold lines read its
+     * first row, the all-hold list reads it whole. */
+    scan->hold_block_rows = (int)(DMA_ITEM_MAX_BYTES / scan->row_bytes);
+    if (scan->hold_block_rows > HOLD_BLOCK_MAX_ROWS) scan->hold_block_rows = HOLD_BLOCK_MAX_ROWS;
+    if (scan->hold_block_rows < 1) return SQUID_ERR_ARG; /* a row longer than one DMA item */
+    size_t hold_block_bytes = (size_t)scan->hold_block_rows * scan->row_bytes;
+    scan->hold_row = heap_caps_aligned_calloc(16, 1, hold_block_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
     /* Only needed to build the lists: CPU-only, so PSRAM when there is some. */
     gdma_buffer_mount_config_t* line_mounts =
         heap_caps_calloc((size_t)scan->data_line_count, sizeof(*line_mounts), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
@@ -587,12 +643,16 @@ static squid_err_t create_dma(squid_scan_t* scan) {
         line_mounts = heap_caps_calloc((size_t)scan->data_line_count, sizeof(*line_mounts),
                                        MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
     }
-    scan->hold_row = heap_caps_aligned_calloc(16, 1, scan->row_bytes,
-                                              MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
     if (!line_mounts || !scan->hold_row) {
         heap_caps_free(line_mounts);
         return SQUID_ERR_NO_MEM;
     }
+    if (esp_cache_get_line_size_by_addr(scan->hold_row) > 0) {
+        esp_cache_msync(scan->hold_row, hold_block_bytes, ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    }
+
+    /* Slot lists: an item per line, every one on the first zero row until a
+     * frame points its rows elsewhere. */
     scan->decision_line =
         scan->leading_hold_lines + scan->config.panel->height * DECISION_POINT_PERCENT_OF_ROWS / 100;
     for (int line = 0; line < scan->data_line_count; line++) {
@@ -603,51 +663,45 @@ static squid_err_t create_dma(squid_scan_t* scan) {
     line_mounts[scan->decision_line].flags.mark_eof = true;
     /* Mounted looping to its own head; the stream rewrites that link. */
     line_mounts[scan->data_line_count - 1].flags.mark_final = GDMA_FINAL_LINK_TO_HEAD;
-    if (esp_cache_get_line_size_by_addr(scan->hold_row) > 0) {
-        esp_cache_msync(scan->hold_row, scan->row_bytes,
-                        ESP_CACHE_MSYNC_FLAG_DIR_C2M | ESP_CACHE_MSYNC_FLAG_UNALIGNED);
+    squid_err_t result = SQUID_OK;
+    for (int slot = 0; slot < SQUID_SCAN_QUEUE_SLOTS && result == SQUID_OK; slot++) {
+        result = create_frame_list(line_mounts, scan->data_line_count, &scan->slot_lists[slot]);
+    }
+    /* The stream writes each frame's row addresses into the slot lists'
+     * items, so it relies on one item per line, evenly spaced, alike in every
+     * slot list. */
+    if (result == SQUID_OK) {
+        scan->dma_item_stride = gdma_link_get_item_addr(scan->slot_lists[0].list, 1) - scan->slot_lists[0].head;
+    }
+    for (int slot = 0; slot < SQUID_SCAN_QUEUE_SLOTS && result == SQUID_OK; slot++) {
+        const frame_list_t* slot_list = &scan->slot_lists[slot];
+        uintptr_t stride = gdma_link_get_item_addr(slot_list->list, 1) - slot_list->head;
+        uintptr_t tail_item = gdma_link_get_item_addr(slot_list->list, -1);
+        if (stride != scan->dma_item_stride ||
+            tail_item != slot_list->head + stride * (uintptr_t)(scan->data_line_count - 1)) {
+            ESP_LOGE(TAG, "DMA list items are not evenly spaced");
+            result = SQUID_ERR_STATE;
+        }
     }
 
-    gdma_link_list_config_t list_config = {
-        .item_alignment = DMA_LIST_ITEM_ALIGNMENT,
-        .num_items = (size_t)scan->data_line_count,
-        .flags.check_owner = false,
-    };
-    squid_err_t result = SQUID_OK;
-    for (int list_index = 0; list_index <= SQUID_SCAN_QUEUE_SLOTS && result == SQUID_OK; list_index++) {
-        frame_list_t* frame_list =
-            list_index < SQUID_SCAN_QUEUE_SLOTS ? &scan->slot_lists[list_index] : &scan->hold_list;
-        esp_err_t esp_result = gdma_new_link_list(&list_config, &frame_list->list);
-        if (esp_result == ESP_OK) {
-            esp_result = gdma_link_mount_buffers(frame_list->list, 0, line_mounts,
-                                                 (size_t)scan->data_line_count, NULL);
+    /* The all-hold list: the same lines, in blocks. Its EOF mark ends the last
+     * block that ends at or before the slot lists' decision line, so the
+     * decision never comes later in a hold frame than in a real one. */
+    if (result == SQUID_OK) {
+        int block_count = (scan->data_line_count + scan->hold_block_rows - 1) / scan->hold_block_rows;
+        int decision_block = (scan->decision_line + 1) / scan->hold_block_rows - 1;
+        if (decision_block < 0) decision_block = 0;
+        memset(line_mounts, 0, sizeof(*line_mounts) * (size_t)block_count);
+        for (int block = 0; block < block_count; block++) {
+            int rows_left = scan->data_line_count - block * scan->hold_block_rows;
+            int rows = rows_left < scan->hold_block_rows ? rows_left : scan->hold_block_rows;
+            line_mounts[block].buffer = scan->hold_row;
+            line_mounts[block].buffer_alignment = ROW_ADDRESS_ALIGNMENT;
+            line_mounts[block].length = (size_t)rows * scan->row_bytes;
         }
-        if (esp_result != ESP_OK) {
-            ESP_LOGE(TAG, "create and mount a DMA list: %s", esp_err_to_name(esp_result));
-            result = SQUID_ERR_STATE;
-            break;
-        }
-        frame_list->head = gdma_link_get_head_addr(frame_list->list);
-        uintptr_t tail_item = gdma_link_get_item_addr(frame_list->list, -1);
-        uintptr_t stride = gdma_link_get_item_addr(frame_list->list, 1) - frame_list->head;
-        frame_list->tail_next_link = (volatile uintptr_t*)(tail_item + DMA_ITEM_NEXT_LINK_OFFSET);
-        scan->dma_item_stride = stride;
-        /* Links and buffer addresses are written straight into the items:
-         * each must be the field ESP-IDF wrote (the tail looping to the head,
-         * every line on the hold row), items evenly spaced, and not behind a
-         * cache. */
-        bool laid_out_as_expected =
-            *frame_list->tail_next_link == frame_list->head &&
-            esp_cache_get_line_size_by_addr((const void*)tail_item) == 0 &&
-            tail_item == frame_list->head + stride * (uintptr_t)(scan->data_line_count - 1);
-        for (int line = 0; line < scan->data_line_count && laid_out_as_expected; line++) {
-            uintptr_t buffer_field = frame_list->head + stride * (uintptr_t)line + DMA_ITEM_BUFFER_OFFSET;
-            laid_out_as_expected = *(volatile uintptr_t*)buffer_field == (uintptr_t)scan->hold_row;
-        }
-        if (!laid_out_as_expected) {
-            ESP_LOGE(TAG, "DMA list items are not laid out as this backend expects");
-            result = SQUID_ERR_STATE;
-        }
+        line_mounts[decision_block].flags.mark_eof = true;
+        line_mounts[block_count - 1].flags.mark_final = GDMA_FINAL_LINK_TO_HEAD;
+        result = create_frame_list(line_mounts, block_count, &scan->hold_list);
     }
     heap_caps_free(line_mounts);
     if (result != SQUID_OK) return result;
