@@ -1,0 +1,35 @@
+# Host build and unit tests, plus a check that the vendored waveform files
+# are unmodified. The ESP-IDF builds are not run here.
+name: host tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+
+      - name: Vendored waveform files unmodified
+        run: |
+          (cd third_party/metalio_waveforms/src && sha256sum -c ../sha256sums.txt)
+          (cd third_party/epdiy_waveforms/src && sha256sum -c ../sha256sums.txt)
+
+      - name: Build (warnings are errors)
+        run: |
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-Werror
+          cmake --build build
+
+      - name: Unit tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Simulator example runs
+        run: ./build/examples/host_sim/squid_host_sim out

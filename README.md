@@ -36,6 +36,7 @@ calibration.
 | `benchmarks/kernels/` | on-target check and timing of the row kernels (ESP32-S31) |
 | `tools/waveform_report.c` | prints what a waveform table does to each grey level |
 | `docs/` | guides: [adding a board](docs/adding-a-board.md) |
+| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums |
 
 ## Build and test on a PC
 

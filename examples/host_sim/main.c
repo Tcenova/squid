@@ -9,13 +9,16 @@
  *
  * Usage: squid_host_sim [output-directory]     (default: current directory)
  * Writes target_*.png (what was asked for), panel_*.png (what the simulated
- * panel shows) and frame_start.vcd.
+ * panel shows) and frame_start.vcd, creating the directory if needed. Exits
+ * with a failure if any file could not be written.
  *
  * SPDX-License-Identifier: MIT
  */
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "squid/squid_engine.h"
 #include "squid/squid_pixels.h"
@@ -95,16 +98,23 @@ static void draw_box(uint8_t* image, int width, const squid_rect_t* box) {
     }
 }
 
+static int failed_writes; /* files that could not be written */
+
 static void write_or_warn(squid_err_t result, const char* path) {
     if (result == SQUID_OK) {
         printf("  wrote %s\n", path);
     } else {
         fprintf(stderr, "  could not write %s (error %d)\n", path, result);
+        failed_writes++;
     }
 }
 
 int main(int argument_count, char** arguments) {
     const char* output_directory = argument_count > 1 ? arguments[1] : ".";
+    if (mkdir(output_directory, 0777) != 0 && errno != EEXIST) {
+        fprintf(stderr, "could not create %s: %s\n", output_directory, strerror(errno));
+        return EXIT_FAILURE;
+    }
     const squid_panel_timing_t* panel_timing = &squid_panel_ED047TC2_1216;
     const int width = panel_timing->width;
     const int height = panel_timing->height;
@@ -184,5 +194,5 @@ int main(int argument_count, char** arguments) {
     free(target_image);
     squid_sim_panel_free(&panel);
     squid_engine_destroy(engine);
-    return EXIT_SUCCESS;
+    return failed_writes == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
