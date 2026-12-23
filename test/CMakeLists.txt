@@ -37,11 +37,12 @@ foreach(test_name IN ITEMS test_pixels test_engine)
     add_test(NAME ${test_name}_pie_model COMMAND ${test_name}_pie_model)
 endforeach()
 
-# The power chip module is ESP-IDF code; it is built here against small stubs
-# and driven with a simulated chip.
+# The power chip module and the board behind its lines are ESP-IDF code; they
+# are built here against small stubs and driven with simulated chips.
 add_executable(test_tps65185_power test_tps65185_power.c
                ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185.c
-               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185_power.c)
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185_power.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/board_metalio_plus.c)
 target_include_directories(test_tps65185_power PRIVATE esp_stubs)
 target_link_libraries(test_tps65185_power PRIVATE squid m)
 target_compile_options(test_tps65185_power PRIVATE -Wall -Wextra -Wshadow)

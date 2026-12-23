@@ -51,7 +51,8 @@ struct squid_metalio_plus {
     i2c_master_dev_handle_t expander;   /* NULL when the application drives it */
     i2c_master_dev_handle_t power_chip_device; /* NULL when the application gives access */
     squid_tps65185_t power_chip;
-    uint16_t expander_output_levels;    /* last written, when we drive it */
+    uint16_t expander_output_levels;    /* last asked for, when we drive it */
+    bool expander_outputs_written;      /* the last write of them reported success */
     squid_tps65185_power_t* power;      /* rails, VCOM and the safety timer */
 };
 
@@ -68,15 +69,17 @@ static squid_err_t write_expander_register(squid_metalio_plus_t* board, uint8_t 
 }
 
 /* Sets the output bits in `mask` to `values`, through the application's function if
- * it gave one. Writes only when a level changes. */
+ * it gave one. Writes only when a level changes, or when the last write
+ * failed: that one may have taken effect or not, so the levels are unknown. */
 static squid_err_t set_expander_outputs(squid_metalio_plus_t* board, uint16_t mask, uint16_t values) {
     if (board->config.expander_set_outputs) {
         return board->config.expander_set_outputs(board->config.expander_context, mask, values);
     }
     uint16_t next_levels = (uint16_t)((board->expander_output_levels & ~mask) | (values & mask));
-    if (next_levels == board->expander_output_levels) return SQUID_OK;
+    if (board->expander_outputs_written && next_levels == board->expander_output_levels) return SQUID_OK;
+    board->expander_output_levels = next_levels;
     squid_err_t result = write_expander_register(board, EXPANDER_REGISTER_OUTPUT, next_levels);
-    if (result == SQUID_OK) board->expander_output_levels = next_levels;
+    board->expander_outputs_written = result == SQUID_OK;
     return result;
 }
 
@@ -115,6 +118,7 @@ static squid_err_t read_power_good(void* context, bool* power_good_out) {
 static squid_err_t take_over_expander(squid_metalio_plus_t* board) {
     board->expander_output_levels = EXPANDER_BOOT_LEVELS;
     squid_err_t result = write_expander_register(board, EXPANDER_REGISTER_OUTPUT, EXPANDER_BOOT_LEVELS);
+    board->expander_outputs_written = result == SQUID_OK;
     if (result == SQUID_OK) result = write_expander_register(board, EXPANDER_REGISTER_POLARITY, 0);
     if (result == SQUID_OK) {
         result = write_expander_register(board, EXPANDER_REGISTER_DIRECTION,

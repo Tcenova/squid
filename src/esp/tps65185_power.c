@@ -48,6 +48,19 @@ struct squid_tps65185_power {
     int power_up_vcom_millivolts;       /* VCOM the chip loaded at the last wake-up */
 };
 
+/*
+ * Waits at least `milliseconds`. vTaskDelay(n) returns at the n-th tick from
+ * now, up to a tick early, and pdMS_TO_TICKS rounds down: at 100 Hz, 1 or
+ * 2 ms would be no wait at all. Waits shorter than a tick are spun instead.
+ */
+static void delay_at_least_ms(uint32_t milliseconds) {
+    if (milliseconds < portTICK_PERIOD_MS) {
+        esp_rom_delay_us(milliseconds * 1000u);
+        return;
+    }
+    vTaskDelay((milliseconds + portTICK_PERIOD_MS - 1u) / portTICK_PERIOD_MS + 1u);
+}
+
 /* Sets the three control lines, retrying: a lost write while powering down
  * would leave VCOM on the glass. */
 static squid_err_t set_control_lines(squid_tps65185_power_t* power, bool wakeup, bool power_up, bool vcom) {
@@ -55,7 +68,7 @@ static squid_err_t set_control_lines(squid_tps65185_power_t* power, bool wakeup,
     for (int attempt = 0; attempt < CONTROL_LINE_WRITE_ATTEMPTS; attempt++) {
         result = power->config.set_control_lines(power->config.context, wakeup, power_up, vcom);
         if (result == SQUID_OK) return SQUID_OK;
-        vTaskDelay(pdMS_TO_TICKS(2));
+        delay_at_least_ms(2);
     }
     ESP_LOGE(TAG, "power chip control lines not written");
     return result;
@@ -100,7 +113,7 @@ static squid_err_t power_off_locked(squid_tps65185_power_t* power) {
         arm_power_timer(power, POWER_OFF_RETRY_MS);
         return result;
     }
-    vTaskDelay(pdMS_TO_TICKS(1));
+    delay_at_least_ms(1);
     /* Asleep. If this write is lost the chip stays in standby: rails off. */
     set_control_lines(power, false, false, false);
     if (power->power_limit_timer) esp_timer_stop(power->power_limit_timer);
@@ -138,7 +151,7 @@ static squid_err_t power_on_once(squid_tps65185_power_t* power) {
     /* WAKEUP with PWRUP low: standby, I2C answers, no rails yet. */
     squid_err_t result = set_control_lines(power, true, false, false);
     if (result != SQUID_OK) return result;
-    vTaskDelay(pdMS_TO_TICKS(power->config.wakeup_settle_ms));
+    delay_at_least_ms(power->config.wakeup_settle_ms);
 
     uint8_t revision = 0;
     result = squid_tps65185_read_register(&power->config.chip, SQUID_TPS65185_REGISTER_REVISION, &revision);
@@ -188,7 +201,7 @@ static squid_err_t power_on(void* context) {
         result = power_on_once(power);
         if (result == SQUID_OK) break;
         power_off_locked(power);
-        vTaskDelay(pdMS_TO_TICKS(POWER_RETRY_PAUSE_MS));
+        delay_at_least_ms(POWER_RETRY_PAUSE_MS);
     }
     if (result == SQUID_OK) {
         power->powered = true;
@@ -240,7 +253,7 @@ static void flush_timer_task(void) {
         esp_timer_start_once(flush_timer, 0) == ESP_OK) {
         xSemaphoreTake(flushed, portMAX_DELAY);
     } else {
-        vTaskDelay(pdMS_TO_TICKS(POWER_OFF_RETRY_MS)); /* no memory: wait out one callback */
+        delay_at_least_ms(POWER_OFF_RETRY_MS); /* no memory: wait out one callback */
     }
     if (flush_timer) esp_timer_delete(flush_timer);
     if (flushed) vSemaphoreDelete(flushed);
@@ -314,7 +327,7 @@ squid_err_t squid_tps65185_power_probe(squid_tps65185_power_t* power, uint8_t* r
     if (power->powered) goto done; /* only from the off state */
     result = set_control_lines(power, true, false, false);
     if (result != SQUID_OK) goto done;
-    vTaskDelay(pdMS_TO_TICKS(power->config.wakeup_settle_ms));
+    delay_at_least_ms(power->config.wakeup_settle_ms);
     result = squid_tps65185_read_register(&power->config.chip, SQUID_TPS65185_REGISTER_REVISION, revision_out);
     if (result == SQUID_OK && celsius_out) {
         if (squid_tps65185_read_temperature(&power->config.chip, celsius_out) != SQUID_OK) {

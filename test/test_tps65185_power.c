@@ -1,16 +1,19 @@
 /*
  * squid tests: panel power from a TPS65185 (src/esp/tps65185_power.c), against
- * a simulated chip, simulated control lines and simulated time.
+ * a simulated chip, simulated control lines and simulated time; and the
+ * tested board's port expander, which carries those lines.
  * SPDX-License-Identifier: MIT
  */
 #include <math.h>
 #include <string.h>
 
 #include "esp_rom_sys.h"
+#include "driver/i2c_master.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "squid/boards/squid_board_metalio_plus.h"
 #include "squid/squid_tps65185_power.h"
 #include "test_framework.h"
 
@@ -126,6 +129,7 @@ typedef struct {
     int misread_acquisition;    /* this one (1-based; 0: none) reads wrong ... */
     double misread_millivolts;  /* ... by this much */
     int power_ups;              /* rising edges of PWRUP */
+    int slept_while_powering;   /* WAKEUP fell with PWRUP or VCOM_CTRL still high */
     int rails_dropped_enabled;  /* rails dropped while the outputs were on */
     int64_t outputs_disabled_us;
     int64_t shortest_disable_to_drop_us;
@@ -186,6 +190,7 @@ static squid_err_t fake_set_control_lines(void* context, bool wakeup, bool power
         fake.rails_up = true;
     }
     if (!power_up) drop_rails();
+    if (fake.wakeup && !wakeup && (fake.power_up || fake.vcom_control)) fake.slept_while_powering++;
     fake.wakeup = wakeup;
     fake.power_up = power_up;
     fake.vcom_control = vcom;
@@ -217,6 +222,53 @@ static squid_err_t fake_scan_null_frames(void* context, int frame_count) {
         advance_time_us(11764);
     }
     return SQUID_OK;
+}
+
+/* ---- simulated port expander (TCA9555), for the board's own I2C path ---- */
+
+static struct {
+    uint16_t outputs;
+    int output_writes;
+    int lose_replies_after; /* after this many more output writes ... */
+    int lose_replies;       /* ... this many take effect but report failure */
+} fake_expander;
+
+esp_err_t i2c_master_transmit(i2c_master_dev_handle_t device, const uint8_t* bytes, size_t byte_count,
+                              int timeout_ms) {
+    (void)timeout_ms;
+    if ((uintptr_t)device == SQUID_TPS65185_I2C_ADDRESS) {
+        CHECK_EQUAL_INT(2, (int)byte_count);
+        return fake_write_register(NULL, bytes[0], bytes[1]) == SQUID_OK ? ESP_OK : ESP_FAIL;
+    }
+    CHECK_EQUAL_INT(SQUID_METALIO_PLUS_EXPANDER_ADDRESS, (int)(uintptr_t)device);
+    CHECK_EQUAL_INT(3, (int)byte_count);
+    if (bytes[0] != 2) return ESP_OK; /* polarity and direction: not simulated */
+    fake_expander.outputs = (uint16_t)(bytes[1] | (bytes[2] << 8));
+    fake_expander.output_writes++;
+    fake_set_control_lines(NULL, (fake_expander.outputs & SQUID_METALIO_PLUS_EXPANDER_WAKEUP) != 0,
+                           (fake_expander.outputs & SQUID_METALIO_PLUS_EXPANDER_PWRUP) != 0,
+                           (fake_expander.outputs & SQUID_METALIO_PLUS_EXPANDER_VCOM_CTRL) != 0);
+    if (fake_expander.lose_replies_after > 0) {
+        fake_expander.lose_replies_after--;
+    } else if (fake_expander.lose_replies > 0) {
+        fake_expander.lose_replies--;
+        return ESP_FAIL;
+    }
+    return ESP_OK;
+}
+
+esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t device, const uint8_t* bytes, size_t byte_count,
+                                      uint8_t* reply, size_t reply_size, int timeout_ms) {
+    (void)byte_count;
+    (void)timeout_ms;
+    if ((uintptr_t)device == SQUID_TPS65185_I2C_ADDRESS) {
+        return fake_read_register(NULL, bytes[0], reply) == SQUID_OK ? ESP_OK : ESP_FAIL;
+    }
+    CHECK_EQUAL_INT(2, (int)reply_size);
+    uint16_t inputs = fake.rails_up ? SQUID_METALIO_PLUS_EXPANDER_POWER_GOOD : 0;
+    reply[0] = (uint8_t)inputs;
+    reply[1] = (uint8_t)(inputs >> 8);
+    return ESP_OK;
 }
 
 static squid_tps65185_power_config_t test_config(void) {
@@ -394,6 +446,47 @@ static void test_calibration_without_charge_frames(void) {
     squid_tps65185_power_destroy(power);
 }
 
+/*
+ * An expander write can take effect and still report failure (the reply is
+ * lost). The board must not then skip a later write because it "knows" the
+ * outputs are already there: here the rails are up after a power-on whose
+ * PWRUP writes all reported failure, and power-off must take PWRUP and
+ * VCOM_CTRL down before WAKEUP.
+ */
+static void test_expander_is_written_again_after_a_failure(void) {
+    memset(&fake, 0, sizeof(fake));
+    memset(&fake_expander, 0, sizeof(fake_expander));
+    squid_metalio_plus_config_t config = {.vcom_millivolts = 1200};
+    squid_metalio_plus_t* board = NULL;
+    CHECK_EQUAL_INT(SQUID_OK, squid_metalio_plus_create(&config, &board));
+    squid_board_ops_t ops = squid_metalio_plus_board_ops(board);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+    CHECK(fake.rails_up);
+    ops.power_off(ops.context);
+    CHECK(!fake.rails_up && !fake.wakeup);
+    CHECK_EQUAL_INT(0, fake.slept_while_powering);
+
+    fake_expander.output_writes = 0;
+    ops.power_off(ops.context);
+    CHECK_EQUAL_INT(2, fake_expander.output_writes); /* standby, sleep */
+    fake_expander.output_writes = 0;
+    squid_tps65185_power_set_vcom_millivolts(squid_metalio_plus_power(board), 1200);
+    CHECK_EQUAL_INT(0, fake_expander.output_writes);
+
+    /* The writes of a power-on are WAKEUP, then PWRUP with VCOM_CTRL, tried
+     * three times. */
+    fake_expander.lose_replies_after = 1;
+    fake_expander.lose_replies = 3;
+    fake.power_ups = 0;
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context)); /* a later attempt succeeds */
+    CHECK_EQUAL_INT(2, fake.power_ups);
+    CHECK_EQUAL_INT(0, fake.slept_while_powering);
+    ops.power_off(ops.context);
+    CHECK(!fake.rails_up && !fake.wakeup);
+    squid_metalio_plus_destroy(board);
+    CHECK(stub_timers == NULL);
+}
+
 int main(void) {
     printf("test_tps65185_power\n");
     RUN_TEST(test_create_switches_the_chip_off);
@@ -406,5 +499,6 @@ int main(void) {
     RUN_TEST(test_calibration_finds_the_panel_vcom);
     RUN_TEST(test_calibration_rejects_a_misread_point);
     RUN_TEST(test_calibration_without_charge_frames);
+    RUN_TEST(test_expander_is_written_again_after_a_failure);
     return test_summary();
 }
