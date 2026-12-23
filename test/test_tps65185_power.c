@@ -122,6 +122,9 @@ typedef struct {
     bool vcom_floating;
     double backplane_millivolts;
     bool lines_fail, registers_fail, power_good_fails;
+    int acquisitions;           /* kick-back readings taken */
+    int misread_acquisition;    /* this one (1-based; 0: none) reads wrong ... */
+    double misread_millivolts;  /* ... by this much */
     int power_ups;              /* rising edges of PWRUP */
     int rails_dropped_enabled;  /* rails dropped while the outputs were on */
     int64_t outputs_disabled_us;
@@ -162,7 +165,9 @@ static squid_err_t fake_write_register(void* context, uint8_t address, uint8_t v
     if (address == SQUID_TPS65185_REGISTER_VCOM_HIGH) {
         fake.vcom_floating = (value & SQUID_TPS65185_VCOM2_HIGH_IMPEDANCE) != 0;
         if (value & SQUID_TPS65185_VCOM2_ACQUIRE) {
-            unsigned code = (unsigned)lround(fake.backplane_millivolts / 10.0);
+            double reading = fake.backplane_millivolts;
+            if (++fake.acquisitions == fake.misread_acquisition) reading += fake.misread_millivolts;
+            unsigned code = (unsigned)lround(reading / 10.0);
             fake.registers[SQUID_TPS65185_REGISTER_VCOM_LOW] = (uint8_t)code;
             fake.registers[SQUID_TPS65185_REGISTER_VCOM_HIGH] =
                 (uint8_t)((value & ~SQUID_TPS65185_VCOM2_ACQUIRE) | (code >> 8));
@@ -355,6 +360,40 @@ static void test_calibration_finds_the_panel_vcom(void) {
     CHECK(!fake.rails_up && stub_timers == NULL);
 }
 
+/* One misread point must not become a VCOM: the calibration says so instead. */
+static void test_calibration_rejects_a_misread_point(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    ops.power_on(ops.context);
+    fake.misread_acquisition = 6; /* after the float from the last level */
+    fake.misread_millivolts = 50.0;
+    squid_tps65185_vcom_calibration_t calibration;
+    CHECK_EQUAL_INT(SQUID_ERR_MEASUREMENT, squid_tps65185_power_calibrate_vcom(power, NULL, fake_scan_null_frames,
+                                                                           NULL, &calibration));
+    CHECK(calibration.estimate.estimate_millivolts > (int)PANEL_VCOM_MILLIVOLTS + 150); /* wrong, but in range */
+    CHECK(calibration.estimate.estimate_millivolts < 3000);
+    CHECK_EQUAL_INT(1200, vcom_register_millivolts());
+    squid_tps65185_power_destroy(power);
+}
+
+/* charge_frames 0 means none: the scanner is never asked for 0 frames. */
+static squid_err_t scan_at_least_one_null_frame(void* context, int frame_count) {
+    CHECK(frame_count > 0);
+    return fake_scan_null_frames(context, frame_count);
+}
+
+static void test_calibration_without_charge_frames(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    ops.power_on(ops.context);
+    squid_tps65185_vcom_calibration_config_t config = SQUID_TPS65185_VCOM_CALIBRATION_DEFAULTS;
+    config.charge_frames = 0;
+    squid_tps65185_vcom_calibration_t calibration;
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_calibrate_vcom(power, &config, scan_at_least_one_null_frame, NULL,
+                                                              &calibration));
+    squid_tps65185_power_destroy(power);
+}
+
 int main(void) {
     printf("test_tps65185_power\n");
     RUN_TEST(test_create_switches_the_chip_off);
@@ -365,5 +404,7 @@ int main(void) {
     RUN_TEST(test_power_off_falls_back_to_the_standby_bit);
     RUN_TEST(test_power_off_that_fails_is_retried);
     RUN_TEST(test_calibration_finds_the_panel_vcom);
+    RUN_TEST(test_calibration_rejects_a_misread_point);
+    RUN_TEST(test_calibration_without_charge_frames);
     return test_summary();
 }

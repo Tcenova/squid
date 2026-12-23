@@ -515,7 +515,9 @@ squid_err_t squid_tps65185_power_calibrate_vcom(squid_tps65185_power_t* power,
         squid_tps65185_vcom_measurement_t at_start;
         squid_tps65185_vcom_measurement_t after_float;
         result = squid_tps65185_power_set_vcom_millivolts(power, config->start_levels_millivolts[index]);
-        if (result == SQUID_OK) result = scan_null_frames(scanner_context, config->charge_frames);
+        if (result == SQUID_OK && config->charge_frames > 0) {
+            result = scan_null_frames(scanner_context, config->charge_frames);
+        }
         if (result == SQUID_OK) {
             result = squid_tps65185_power_measure_vcom(power, config->averaging_code, 0, config->frame_limit,
                                                    scan_null_frames, scanner_context, &at_start);
@@ -544,12 +546,13 @@ squid_err_t squid_tps65185_power_calibrate_vcom(squid_tps65185_power_t* power,
                                            &calibration_out->estimate);
     if (result != SQUID_OK) return result;
     const squid_vcom_estimate_t* estimate = &calibration_out->estimate;
-    ESP_LOGI(TAG, "VCOM calibration: estimate %d mV (slope %d per mille, worst residual %d mV, %lu ms)",
+    ESP_LOGI(TAG, "VCOM calibration: estimate %d mV (slope %d per mille, worst residual %d mV = %d mV of estimate, %lu ms)",
              estimate->estimate_millivolts, estimate->slope_permille, estimate->max_residual_millivolts,
+             estimate->crossing_error_millivolts,
              (unsigned long)(calibration_out->duration_us / 1000));
     if (estimate->estimate_millivolts < config->minimum_millivolts ||
         estimate->estimate_millivolts > config->maximum_millivolts ||
-        estimate->max_residual_millivolts > config->maximum_residual_millivolts) {
+        estimate->crossing_error_millivolts > config->maximum_crossing_error_millivolts) {
         return SQUID_ERR_MEASUREMENT;
     }
     return SQUID_OK;

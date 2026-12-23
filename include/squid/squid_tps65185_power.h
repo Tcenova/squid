@@ -151,7 +151,9 @@ typedef struct {
     int frame_limit;         /**< null frames one reading may take before it fails */
     int minimum_millivolts;  /**< accepted estimate range: a plausibility check, */
     int maximum_millivolts;  /**< not a panel spec (the TPS65185 drives 0-5.11 V) */
-    int maximum_residual_millivolts; /**< worst allowed distance of a point from the line */
+    /** Worst crossing_error_millivolts accepted (squid_vcom_estimate_t): how far
+     * a point may be from the line, as an error of the estimate. */
+    int maximum_crossing_error_millivolts;
 } squid_tps65185_vcom_calibration_config_t;
 
 /**
@@ -159,15 +161,21 @@ typedef struct {
  * +120 / +50 / 0 mV (estimate 2076 mV, worst residual 5 mV), and an optical
  * check on the same panel agreed to about 0.1 V. 150 floating frames move the backplane about 20 % of the
  * way to the kick-back level, so one 10 mV reading step is about 50 mV of
- * estimate per point; the fit over three points does better. The residual
- * limit is 3 reading steps.
+ * estimate per point; the fit over three points does better.
+ *
+ * The crossing error limit is 75 mV: calibrations of the tested panel gave 27
+ * to 40, simulated ones with 3 mV of noise on every 10 mV reading exceed it in
+ * at most 0.2 % of runs. It rejects the misreadings that move the estimate
+ * most, a flattened line above all. It cannot catch all of them: with three
+ * points, one drift read 50 mV low at the last level still passes and puts
+ * the estimate 140 mV low.
  */
-#define SQUID_TPS65185_VCOM_CALIBRATION_DEFAULTS                                 \
-    {                                                                              \
-        .start_levels_millivolts = {1500, 1800, 2100}, .level_count = 3,           \
-        .charge_frames = 16, .float_frames = 150, .averaging_code = 3,             \
+#define SQUID_TPS65185_VCOM_CALIBRATION_DEFAULTS                                    \
+    {                                                                               \
+        .start_levels_millivolts = {1500, 1800, 2100}, .level_count = 3,            \
+        .charge_frames = 16, .float_frames = 150, .averaging_code = 3,              \
         .frame_limit = 100, .minimum_millivolts = 1000, .maximum_millivolts = 3000, \
-        .maximum_residual_millivolts = 30,                                         \
+        .maximum_crossing_error_millivolts = 75,                                    \
     }
 
 /** Result of squid_tps65185_power_calibrate_vcom(). */

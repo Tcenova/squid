@@ -50,5 +50,6 @@ squid_err_t squid_vcom_estimate_from_drifts(const squid_vcom_drift_point_t* poin
     estimate_out->estimate_millivolts = round_to_int(-intercept / slope);
     estimate_out->slope_permille = round_to_int(slope * 1000.0);
     estimate_out->max_residual_millivolts = round_to_int(worst_residual);
+    estimate_out->crossing_error_millivolts = round_to_int(worst_residual / -slope);
     return SQUID_OK;
 }

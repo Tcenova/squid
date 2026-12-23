@@ -271,9 +271,9 @@ static squid_err_t run_vcom_calibration(squid_scan_t* scan) {
         printf("VCOM point %d: start %4d mV, drift %+d mV\n", index, calibration.points[index].start_millivolts,
                calibration.points[index].drift_millivolts);
     }
-    printf("VCOM calibration: result %d, estimate %d mV, slope %d per mille, worst residual %d mV, %lu ms\n",
+    printf("VCOM calibration: result %d, estimate %d mV, slope %d per mille, crossing error %d mV, %lu ms\n",
            result, calibration.estimate.estimate_millivolts, calibration.estimate.slope_permille,
-           calibration.estimate.max_residual_millivolts, (unsigned long)(calibration.duration_us / 1000));
+           calibration.estimate.crossing_error_millivolts, (unsigned long)(calibration.duration_us / 1000));
     heap_caps_free(hold_rows);
     heap_caps_free(hold_row);
     if (result == SQUID_OK) {

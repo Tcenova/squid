@@ -46,7 +46,12 @@ typedef struct {
 typedef struct {
     int estimate_millivolts;     /**< zero-drift level: the panel's VCOM magnitude */
     int slope_permille;          /**< drift per volt of start level, x1000 (negative) */
-    int max_residual_millivolts; /**< worst distance of a point from the fitted line */
+    int max_residual_millivolts; /**< worst distance of a point from the fitted line, in drift */
+    /** The same distance along the start-level axis (residual / |slope|): how
+     * far off the crossing would be if that point were right and the line's
+     * slope kept. The flatter the line, the more a misread point moves the
+     * estimate, so this, not the residual, says how far to trust it. */
+    int crossing_error_millivolts;
 } squid_vcom_estimate_t;
 
 /**

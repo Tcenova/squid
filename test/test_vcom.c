@@ -25,6 +25,18 @@ static void test_plus_drift_run(void) {
     CHECK_EQUAL_INT(2076, estimate.estimate_millivolts);
     CHECK_EQUAL_INT(-200, estimate.slope_permille);
     CHECK_EQUAL_INT(5, estimate.max_residual_millivolts);
+    CHECK_EQUAL_INT(27, estimate.crossing_error_millivolts); /* 5.33 / 0.2003 */
+}
+
+/* The same run with its last point read 40 mV too high: the residual stays
+ * small, but the flatter line carries it far along the start-level axis. */
+static void test_misread_point_shows_as_crossing_error(void) {
+    const squid_vcom_drift_point_t points[] = {{1490, 120}, {1800, 50}, {2090, 40}};
+    squid_vcom_estimate_t estimate;
+    CHECK_EQUAL_INT(SQUID_OK, squid_vcom_estimate_from_drifts(points, 3, &estimate));
+    CHECK(estimate.estimate_millivolts > 2250);
+    CHECK(estimate.max_residual_millivolts < 30);
+    CHECK(estimate.crossing_error_millivolts > 100);
 }
 
 /* Exact line: drift = 0.25 * (2000 - start). Zero at 2000, no residual. */
@@ -72,6 +84,7 @@ static void test_rejects_bad_arguments(void) {
 int main(void) {
     printf("test_vcom\n");
     RUN_TEST(test_plus_drift_run);
+    RUN_TEST(test_misread_point_shows_as_crossing_error);
     RUN_TEST(test_exact_line);
     RUN_TEST(test_two_points_extrapolate);
     RUN_TEST(test_implausible_lines_are_rejected);
