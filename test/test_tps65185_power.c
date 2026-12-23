@@ -1,0 +1,369 @@
+/*
+ * squid tests: panel power from a TPS65185 (src/esp/tps65185_power.c), against
+ * a simulated chip, simulated control lines and simulated time.
+ * SPDX-License-Identifier: MIT
+ */
+#include <math.h>
+#include <string.h>
+
+#include "esp_rom_sys.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "freertos/task.h"
+#include "squid/squid_tps65185_power.h"
+#include "test_framework.h"
+
+/* ---- simulated time, timers and semaphores ---- */
+
+struct stub_timer {
+    esp_timer_create_args_t args;
+    int64_t due_us; /* -1: not armed */
+    struct stub_timer* next;
+};
+struct stub_semaphore {
+    bool is_mutex;
+    int count;
+};
+
+static int64_t stub_time_us;
+static struct stub_timer* stub_timers;
+static int stub_mutexes_held;
+static bool stub_timer_start_fails;
+
+/* Runs due timers. Not while a mutex is held: a real callback would wait for it. */
+static void run_due_timers(void) {
+    bool ran = true;
+    while (ran && !stub_mutexes_held) {
+        ran = false;
+        for (struct stub_timer* timer = stub_timers; timer; timer = timer->next) {
+            if (timer->due_us < 0 || timer->due_us > stub_time_us) continue;
+            timer->due_us = -1;
+            timer->args.callback(timer->args.arg);
+            ran = true;
+            break; /* the list may have changed */
+        }
+    }
+}
+
+static void advance_time_us(int64_t microseconds) {
+    int64_t end_us = stub_time_us + microseconds;
+    while (stub_time_us < end_us) {
+        stub_time_us += end_us - stub_time_us < 1000 ? end_us - stub_time_us : 1000;
+        run_due_timers();
+    }
+}
+
+int64_t esp_timer_get_time(void) { return stub_time_us; }
+esp_err_t esp_timer_create(const esp_timer_create_args_t* args, esp_timer_handle_t* timer_out) {
+    struct stub_timer* timer = calloc(1, sizeof(*timer));
+    timer->args = *args;
+    timer->due_us = -1;
+    timer->next = stub_timers;
+    stub_timers = timer;
+    *timer_out = timer;
+    return ESP_OK;
+}
+esp_err_t esp_timer_start_once(esp_timer_handle_t timer, uint64_t timeout_us) {
+    if (stub_timer_start_fails) return ESP_FAIL;
+    timer->due_us = stub_time_us + (int64_t)timeout_us;
+    return ESP_OK;
+}
+esp_err_t esp_timer_stop(esp_timer_handle_t timer) {
+    timer->due_us = -1;
+    return ESP_OK;
+}
+esp_err_t esp_timer_delete(esp_timer_handle_t timer) {
+    struct stub_timer** link = &stub_timers;
+    while (*link != timer) link = &(*link)->next;
+    *link = timer->next;
+    free(timer);
+    return ESP_OK;
+}
+void esp_rom_delay_us(uint32_t microseconds) { advance_time_us(microseconds); }
+void vTaskDelay(TickType_t ticks) { advance_time_us((int64_t)ticks * 1000); }
+TickType_t xTaskGetTickCount(void) { return (TickType_t)(stub_time_us / 1000); }
+
+static SemaphoreHandle_t create_semaphore(bool is_mutex) {
+    SemaphoreHandle_t semaphore = calloc(1, sizeof(*semaphore));
+    semaphore->is_mutex = is_mutex;
+    semaphore->count = is_mutex ? 1 : 0;
+    return semaphore;
+}
+SemaphoreHandle_t xSemaphoreCreateMutex(void) { return create_semaphore(true); }
+SemaphoreHandle_t xSemaphoreCreateBinary(void) { return create_semaphore(false); }
+int xSemaphoreTake(SemaphoreHandle_t semaphore, TickType_t ticks) {
+    (void)ticks;
+    if (semaphore->is_mutex) {
+        CHECK(semaphore->count == 1); /* taken twice: a deadlock */
+        stub_mutexes_held++;
+    }
+    for (int wait_ms = 0; semaphore->count == 0 && wait_ms < 1000; wait_ms++) advance_time_us(1000);
+    CHECK(semaphore->count == 1);
+    semaphore->count = 0;
+    return 1;
+}
+int xSemaphoreGive(SemaphoreHandle_t semaphore) {
+    if (semaphore->is_mutex) stub_mutexes_held--;
+    semaphore->count = 1;
+    return 1;
+}
+void vSemaphoreDelete(SemaphoreHandle_t semaphore) { free(semaphore); }
+
+/* ---- simulated chip and wiring ---- */
+
+#define PANEL_VCOM_MILLIVOLTS 2050.0
+#define DRIFT_PER_150_FRAMES 0.2 /* of the distance to the panel's VCOM */
+
+typedef struct {
+    uint8_t registers[32];
+    bool wakeup, power_up, vcom_control, outputs_enabled;
+    bool rails_up;
+    bool vcom_floating;
+    double backplane_millivolts;
+    bool lines_fail, registers_fail, power_good_fails;
+    int power_ups;              /* rising edges of PWRUP */
+    int rails_dropped_enabled;  /* rails dropped while the outputs were on */
+    int64_t outputs_disabled_us;
+    int64_t shortest_disable_to_drop_us;
+} fake_board_t;
+
+static fake_board_t fake;
+
+static void drop_rails(void) {
+    if (!fake.rails_up) return;
+    if (fake.outputs_enabled) fake.rails_dropped_enabled++;
+    int64_t since_disabled_us = stub_time_us - fake.outputs_disabled_us;
+    if (since_disabled_us < fake.shortest_disable_to_drop_us) fake.shortest_disable_to_drop_us = since_disabled_us;
+    fake.rails_up = false;
+}
+
+static int vcom_register_millivolts(void) {
+    return (((fake.registers[SQUID_TPS65185_REGISTER_VCOM_HIGH] & 1) << 8) |
+            fake.registers[SQUID_TPS65185_REGISTER_VCOM_LOW]) * 10;
+}
+
+static squid_err_t fake_read_register(void* context, uint8_t address, uint8_t* value_out) {
+    (void)context;
+    if (fake.registers_fail || !fake.wakeup) return SQUID_ERR_IO;
+    *value_out = fake.registers[address];
+    if (address == SQUID_TPS65185_REGISTER_POWER_GOOD) *value_out = fake.rails_up ? 0xFA : 0;
+    if (address == SQUID_TPS65185_REGISTER_INTERRUPT_1 || address == SQUID_TPS65185_REGISTER_INTERRUPT_2) {
+        fake.registers[address] = 0; /* cleared by reading */
+    }
+    return SQUID_OK;
+}
+
+static squid_err_t fake_write_register(void* context, uint8_t address, uint8_t value) {
+    (void)context;
+    if (fake.registers_fail || !fake.wakeup) return SQUID_ERR_IO;
+    fake.registers[address] = value;
+    if (address == SQUID_TPS65185_REGISTER_ENABLE && (value & SQUID_TPS65185_ENABLE_STANDBY)) drop_rails();
+    if (address == SQUID_TPS65185_REGISTER_VCOM_HIGH) {
+        fake.vcom_floating = (value & SQUID_TPS65185_VCOM2_HIGH_IMPEDANCE) != 0;
+        if (value & SQUID_TPS65185_VCOM2_ACQUIRE) {
+            unsigned code = (unsigned)lround(fake.backplane_millivolts / 10.0);
+            fake.registers[SQUID_TPS65185_REGISTER_VCOM_LOW] = (uint8_t)code;
+            fake.registers[SQUID_TPS65185_REGISTER_VCOM_HIGH] =
+                (uint8_t)((value & ~SQUID_TPS65185_VCOM2_ACQUIRE) | (code >> 8));
+            fake.registers[SQUID_TPS65185_REGISTER_INTERRUPT_1] |= SQUID_TPS65185_INTERRUPT_1_ACQUISITION_DONE;
+        }
+    }
+    return SQUID_OK;
+}
+
+static squid_err_t fake_set_control_lines(void* context, bool wakeup, bool power_up, bool vcom) {
+    (void)context;
+    if (fake.lines_fail) return SQUID_ERR_IO;
+    if (power_up && !fake.power_up) {
+        CHECK(fake.wakeup); /* never straight from sleep */
+        fake.power_ups++;
+        fake.rails_up = true;
+    }
+    if (!power_up) drop_rails();
+    fake.wakeup = wakeup;
+    fake.power_up = power_up;
+    fake.vcom_control = vcom;
+    return SQUID_OK;
+}
+
+static squid_err_t fake_read_power_good(void* context, bool* power_good_out) {
+    (void)context;
+    *power_good_out = fake.rails_up && !fake.power_good_fails;
+    return SQUID_OK;
+}
+
+static void fake_set_output_enable(void* context, bool enabled) {
+    (void)context;
+    if (fake.outputs_enabled && !enabled) fake.outputs_disabled_us = stub_time_us;
+    fake.outputs_enabled = enabled;
+}
+
+/* Null frames at 85 Hz: a driven backplane follows VCOM, a floating one drifts. */
+static squid_err_t fake_scan_null_frames(void* context, int frame_count) {
+    (void)context;
+    double step = 1.0 - pow(1.0 - DRIFT_PER_150_FRAMES, 1.0 / 150.0);
+    for (int frame = 0; frame < frame_count; frame++) {
+        if (fake.vcom_floating) {
+            fake.backplane_millivolts += (PANEL_VCOM_MILLIVOLTS - fake.backplane_millivolts) * step;
+        } else {
+            fake.backplane_millivolts = vcom_register_millivolts();
+        }
+        advance_time_us(11764);
+    }
+    return SQUID_OK;
+}
+
+static squid_tps65185_power_config_t test_config(void) {
+    squid_tps65185_power_config_t config = {
+        .chip = {.read_register = fake_read_register, .write_register = fake_write_register},
+        .set_control_lines = fake_set_control_lines,
+        .read_power_good = fake_read_power_good,
+        .set_output_enable = fake_set_output_enable,
+        .vcom_millivolts = 1200,
+    };
+    return config;
+}
+
+/* Starts with the chip still on, as after a crash while powered. */
+static squid_tps65185_power_t* create_power(void) {
+    memset(&fake, 0, sizeof(fake));
+    fake.wakeup = fake.power_up = fake.vcom_control = fake.rails_up = true;
+    fake.shortest_disable_to_drop_us = INT64_MAX;
+    stub_timer_start_fails = false;
+    squid_tps65185_power_config_t config = test_config();
+    squid_tps65185_power_t* power = NULL;
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_create(&config, &power));
+    return power;
+}
+
+/* ---- tests ---- */
+
+static void test_create_switches_the_chip_off(void) {
+    squid_tps65185_power_t* power = create_power();
+    CHECK(!fake.rails_up && !fake.wakeup && !fake.vcom_control);
+    CHECK(!squid_tps65185_power_is_powered(power));
+    squid_tps65185_power_destroy(power);
+    CHECK(stub_timers == NULL);
+
+    squid_tps65185_power_config_t no_vcom = test_config();
+    no_vcom.vcom_millivolts = 0;
+    CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_tps65185_power_create(&no_vcom, &power));
+}
+
+static void test_power_on_then_off(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+    CHECK(fake.rails_up && fake.vcom_control && !fake.outputs_enabled);
+    CHECK_EQUAL_INT(0xE4, fake.registers[SQUID_TPS65185_REGISTER_UP_SEQUENCE_0]);
+    CHECK_EQUAL_INT(0x55, fake.registers[SQUID_TPS65185_REGISTER_UP_SEQUENCE_1]);
+    CHECK_EQUAL_INT(1200, vcom_register_millivolts());
+    ops.set_output_enable(ops.context, true);
+    CHECK_EQUAL_INT(SQUID_OK, ops.check_power(ops.context));
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_set_vcom_millivolts(power, 2050));
+    CHECK_EQUAL_INT(2050, vcom_register_millivolts());
+
+    ops.power_off(ops.context);
+    CHECK(!fake.rails_up && !fake.wakeup && !fake.outputs_enabled);
+    CHECK_EQUAL_INT(0, fake.rails_dropped_enabled);
+    CHECK(fake.shortest_disable_to_drop_us >= 12);
+    CHECK_EQUAL_INT(SQUID_ERR_POWER, ops.check_power(ops.context));
+    squid_tps65185_power_destroy(power);
+}
+
+static void test_failed_power_on_retries_and_ends_off(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    fake.power_good_fails = true;
+    CHECK(ops.power_on(ops.context) != SQUID_OK);
+    CHECK_EQUAL_INT(4, fake.power_ups);
+    CHECK(!fake.rails_up && !squid_tps65185_power_is_powered(power));
+
+    /* Without the time limit the panel must not stay on. */
+    fake.power_good_fails = false;
+    stub_timer_start_fails = true;
+    CHECK(ops.power_on(ops.context) != SQUID_OK);
+    CHECK(!fake.rails_up);
+    stub_timer_start_fails = false;
+    squid_tps65185_power_destroy(power);
+}
+
+static void test_time_limit_switches_the_panel_off(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    ops.power_on(ops.context);
+    advance_time_us(9900000);
+    CHECK(fake.rails_up);
+    advance_time_us(200000);
+    CHECK(!fake.rails_up && !squid_tps65185_power_is_powered(power));
+    squid_tps65185_power_destroy(power);
+}
+
+static void test_fault_powers_off(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    ops.power_on(ops.context);
+    fake.registers[SQUID_TPS65185_REGISTER_INTERRUPT_2] = SQUID_TPS65185_INTERRUPT_2_VCOM_FAULT;
+    CHECK_EQUAL_INT(SQUID_ERR_POWER, ops.check_power(ops.context));
+    CHECK(!fake.rails_up);
+    squid_tps65185_power_destroy(power);
+}
+
+static void test_power_off_falls_back_to_the_standby_bit(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    ops.power_on(ops.context);
+    fake.lines_fail = true;
+    ops.power_off(ops.context);
+    CHECK(!fake.rails_up && !squid_tps65185_power_is_powered(power));
+    fake.lines_fail = false;
+    squid_tps65185_power_destroy(power);
+}
+
+static void test_power_off_that_fails_is_retried(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    ops.power_on(ops.context);
+    fake.lines_fail = fake.registers_fail = true;
+    ops.power_off(ops.context);
+    CHECK(fake.rails_up && squid_tps65185_power_is_powered(power)); /* and it says so */
+    advance_time_us(1000000);
+    CHECK(fake.rails_up);
+    fake.lines_fail = fake.registers_fail = false;
+    advance_time_us(200000);
+    CHECK(!fake.rails_up && !squid_tps65185_power_is_powered(power));
+    squid_tps65185_power_destroy(power);
+}
+
+static void test_calibration_finds_the_panel_vcom(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    squid_tps65185_vcom_calibration_t calibration;
+    CHECK_EQUAL_INT(SQUID_ERR_STATE, squid_tps65185_power_calibrate_vcom(power, NULL, fake_scan_null_frames, NULL,
+                                                                     &calibration));
+    ops.power_on(ops.context);
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_calibrate_vcom(power, NULL, fake_scan_null_frames, NULL,
+                                                              &calibration));
+    /* 10 mV readings, 20 % drift: each point is good to about 50 mV. */
+    CHECK(abs(calibration.estimate.estimate_millivolts - (int)PANEL_VCOM_MILLIVOLTS) <= 50);
+    CHECK(calibration.duration_us < 10000000); /* within the default time limit */
+    CHECK(!fake.vcom_floating);
+    CHECK_EQUAL_INT(1200, vcom_register_millivolts()); /* driven as before */
+    CHECK(fake.rails_up);
+    squid_tps65185_power_destroy(power);
+    CHECK(!fake.rails_up && stub_timers == NULL);
+}
+
+int main(void) {
+    printf("test_tps65185_power\n");
+    RUN_TEST(test_create_switches_the_chip_off);
+    RUN_TEST(test_power_on_then_off);
+    RUN_TEST(test_failed_power_on_retries_and_ends_off);
+    RUN_TEST(test_time_limit_switches_the_panel_off);
+    RUN_TEST(test_fault_powers_off);
+    RUN_TEST(test_power_off_falls_back_to_the_standby_bit);
+    RUN_TEST(test_power_off_that_fails_is_retried);
+    RUN_TEST(test_calibration_finds_the_panel_vcom);
+    return test_summary();
+}

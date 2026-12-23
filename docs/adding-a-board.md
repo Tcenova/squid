@@ -81,8 +81,11 @@ board should do the same:
 - **Power off on any error.** That includes a failed power-on: the included
   board file retries a full power cycle up to three times, then stays off.
 
-For a TPS65185 power chip, use `include/squid/squid_tps65185.h`. It reaches
-the chip through two register functions, so it works over ESP-IDF I2C
+For a TPS65185 power chip, `include/squid/squid_tps65185_power.h` does all of
+this. A board gives it register access and three functions (drive the control
+lines, read PWR_GOOD, switch the output enables) and gets back the
+`squid_board_ops_t`, with VCOM calibration included. The register access
+(`include/squid/squid_tps65185.h`) goes through two functions, so it works over ESP-IDF I2C
 (`squid_tps65185_on_i2c_device`) or a bus that another driver owns. Its
 fault bits (`SQUID_TPS65185_INTERRUPT_1_FAULTS`, `..._2_FAULTS`) are taken from
 datasheet SLVSAQ8G section 8.3.8. They are cleared when read, so `check_power`

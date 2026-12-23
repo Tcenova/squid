@@ -46,6 +46,7 @@ set(SQUID_PRIVATE_INCLUDE_DIRS
 set(SQUID_ESP_SOURCES
     src/esp/scan_lcd.c
     src/esp/tps65185.c
+    src/esp/tps65185_power.c
     src/esp/board_metalio_plus.c
     src/esp/dma_copier.c
 )

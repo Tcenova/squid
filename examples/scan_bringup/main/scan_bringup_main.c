@@ -548,11 +548,11 @@ void app_main(void) {
     if (result == SQUID_OK) {
         uint8_t revision = 0;
         int celsius = 0;
-        result = squid_metalio_plus_probe_power_chip(board, &revision, &celsius);
+        result = squid_tps65185_power_probe(squid_metalio_plus_power(board), &revision, &celsius);
         printf("  power chip: result %d, revision 0x%02X, thermistor %d C\n", result, revision,
                celsius);
         check(result == SQUID_OK, "power chip answers in standby");
-        check(!squid_metalio_plus_is_powered(board), "panel power is off");
+        check(!squid_tps65185_power_is_powered(squid_metalio_plus_power(board)), "panel power is off");
     }
 
     /* 2-3. scan */

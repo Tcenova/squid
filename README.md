@@ -90,7 +90,7 @@ static squid_engine_t* engine;
 
 void display_setup(void) {
     /* Board: switches the power chip off at once and arms a power-on time limit.
-     * VCOM is per panel: measure it (squid_metalio_plus_calibrate_vcom) and store it. */
+     * VCOM is per panel: measure it (squid_tps65185_power_calibrate_vcom) and store it. */
     squid_metalio_plus_config_t board_config = {.vcom_millivolts = stored_vcom_millivolts};
     squid_metalio_plus_t* board;
     squid_metalio_plus_create(&board_config, &board);
