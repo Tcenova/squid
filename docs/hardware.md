@@ -44,7 +44,7 @@ flowchart LR
     frames -->|"row data"| gdma
     zero -->|"hold rows"| gdma
     gdma -->|"bytes"| lcd
-    gdma -.->|"EOF mark at 75 %"| isr
+    gdma -.->|"EOF mark at 90 %"| isr
     isr -.->|"rewrites the last link"| lists
     lcd -->|"D0..D7, XCL, XSTL, SPV"| panel
     lcd -->|"XLE (HSYNC)"| matrix
@@ -121,7 +121,7 @@ times.
 
 ### The decision point
 
-Each list has an **EOF mark** on the item 75 % of the way through the panel
+Each list has an **EOF mark** on the item 90 % of the way through the panel
 rows. When the DMA finishes that item, it raises an
 interrupt. The interrupt handler (`on_decision_point`, in IRAM) chooses where
 the DMA goes after the current list and writes that address into the list's
@@ -140,10 +140,13 @@ flowchart LR
     playing --> stop
 ```
 
-The decision comes a quarter of a frame before the frame ends (3 ms at
+The decision comes about 74 lines before the frame ends (1.25 ms at
 85 Hz): late enough that a frame queued during most of the previous frame is
-still used, and early enough that the interrupt has long finished before the
-DMA reaches the link. In the all-hold list the mark sits on the last block
+still used, and early enough that the interrupt normally finishes long before
+the DMA reaches the link. The handler checks that: it reads the DMA's current
+item, and if the DMA has already fetched one of the list's last two items it
+leaves the link alone (the frame-end interrupt set it to the all-hold list)
+and books the next frame as a filler, counted in `late_decisions`. In the all-hold list the mark sits on the last block
 that ends at or before the decision line, so it never comes later than in a
 slot list. The [frame figure](architecture.md#lines-and-frames) shows both
 lists.

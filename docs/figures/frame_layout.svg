@@ -498,7 +498,7 @@ L 492.051608 151.018173
 L 498.502475 151.018173 
 L 498.502475 183.383146 
 z
-" clip-path="url(#p805651dfa2)" style="fill: #ffebe9; stroke: #656d76; stroke-width: 0.5"/>
+" clip-path="url(#p805651dfa2)" style="fill: #f6f8fa; stroke: #656d76; stroke-width: 0.5"/>
     <path d="M 498.502475 183.383146 
 L 498.502475 151.018173 
 L 504.953342 151.018173 
@@ -576,7 +576,7 @@ L 575.912879 151.018173
 L 582.363746 151.018173 
 L 582.363746 183.383146 
 z
-" clip-path="url(#p805651dfa2)" style="fill: #f6f8fa; stroke: #656d76; stroke-width: 0.5"/>
+" clip-path="url(#p805651dfa2)" style="fill: #ffebe9; stroke: #656d76; stroke-width: 0.5"/>
     <path d="M 582.363746 183.383146 
 L 582.363746 151.018173 
 L 588.814613 151.018173 
@@ -1161,8 +1161,8 @@ L 640.42155 97.076552
 " clip-path="url(#p805651dfa2)" style="fill: none; stroke: #d0d7de; stroke-width: 0.4; stroke-linecap: square"/>
    </g>
    <g id="line2d_96">
-    <path d="M 501.727908 209.167241 
-L 501.727908 65.466761 
+    <path d="M 583.976463 209.167241 
+L 583.976463 65.466761 
 " clip-path="url(#p805651dfa2)" style="fill: none; stroke: #cf222e; stroke-width: 1.5; stroke-linecap: square"/>
    </g>
    <g id="patch_3">
@@ -1202,23 +1202,23 @@ z
     <text style="font-size: 10px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle" x="363.840625" y="169.798707" transform="rotate(-0 363.840625 169.798707)">87 items, each reading 8 zero rows from one shared block</text>
    </g>
    <g id="patch_6">
-    <path d="M 639.608303 207.656876 
-Q 572.282794 207.656876 504.957285 207.656876 
+    <path d="M 639.609607 207.656876 
+Q 613.409234 207.656876 587.20886 207.656876 
 " style="fill: none; stroke: #cf222e; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 635.608303 205.656876 
-L 639.608303 207.656876 
-L 635.608303 209.656876 
+    <path d="M 635.609607 205.656876 
+L 639.609607 207.656876 
+L 635.609607 209.656876 
 " style="fill: none; stroke: #cf222e; stroke-width: 1.1; stroke-linecap: round"/>
-    <path d="M 508.957285 209.656876 
-L 504.957285 207.656876 
-L 508.957285 205.656876 
+    <path d="M 591.20886 209.656876 
+L 587.20886 207.656876 
+L 591.20886 205.656876 
 " style="fill: none; stroke: #cf222e; stroke-width: 1.1; stroke-linecap: round"/>
    </g>
    <g id="text_16">
-    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle; fill: #cf222e" x="572.284267" y="199.021772" transform="rotate(-0 572.284267 199.021772)">3.0 ms to choose what follows</text>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: middle; fill: #cf222e" x="613.408544" y="199.021772" transform="rotate(-0 613.408544 199.021772)">1.2 ms</text>
    </g>
    <g id="text_17">
-    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: end; fill: #cf222e" x="496.984624" y="205.494766" transform="rotate(-0 496.984624 205.494766)">decision point: EOF mark on item 515 (75 % of the rows)</text>
+    <text style="font-size: 9px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: end; fill: #cf222e" x="579.233179" y="218.271383" transform="rotate(-0 579.233179 218.271383)">decision point: EOF mark on item 617 (90 % of the rows), then this long to choose what follows</text>
    </g>
    <g id="text_18">
     <text style="font-size: 11px; font-family: 'DejaVu Sans', 'Bitstream Vera Sans', 'Computer Modern Sans Serif', 'Lucida Grande', 'Verdana', 'Geneva', 'Lucid', 'Arial', 'Helvetica', 'Avant Garde', sans-serif; text-anchor: start" x="84.840625" y="15.558281" transform="rotate(-0 84.840625 15.558281)">One frame: 692 lines of 17 µs = 11.764 ms (85.00 Hz)</text>

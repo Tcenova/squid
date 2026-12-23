@@ -7,8 +7,8 @@
            "data_start_ns": 1050.0, "data_end_ns": 16250.0},
   "frame": {"width": 1216, "height": 684, "frame_lines": 692, "frame_us": 11764,
             "frame_rate_millihertz": 85005, "lead_hold_lines": 2, "trailing_hold_lines": 4,
-            "dma_lines": 690, "decision_item": 515, "decision_percent": 75, "row_bytes": 304,
-            "hold_block_rows": 8, "hold_blocks": 87, "hold_decision_block": 63},
+            "dma_lines": 690, "decision_item": 617, "decision_percent": 90, "row_bytes": 304,
+            "hold_block_rows": 8, "hold_blocks": 87, "hold_decision_block": 76},
   "updates": [
     {"name": "update_gc16", "table": "GC16", "table_phases": 36, "start_all_at_once": false,
      "frames_scanned": 32, "frames_rendered": 14, "discharge_frames": 1, "skipped_phases": 5,

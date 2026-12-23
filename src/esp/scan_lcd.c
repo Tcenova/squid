@@ -43,6 +43,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "hal/axi_dma_ll.h"
 #include "hal/lcd_hal.h"
 #include "hal/lcd_ll.h"
 #include "hal/lcd_periph.h"
@@ -127,11 +128,21 @@ static const char* TAG = "squid";
 /*
  * Where in a frame the stream decides what the DMA reads after it: at this
  * fraction of the panel rows, through a DMA "EOF" mark on that row's list
- * item. Late enough that a frame queued during most of the frame still makes
- * it; early enough (a quarter frame, ~2.9 ms) that the interrupt has long run
- * before the DMA reaches the end of the list.
+ * item. Late, so a frame queued during most of the frame still makes it (with
+ * two frame buffers this is the render budget: about 0.9 frame, 10.6 ms at
+ * 85 Hz); early enough (the last ~74 lines, ~1.25 ms) that the interrupt
+ * normally runs well before the DMA reaches the end of the list. If it does
+ * not, on_decision_point sees it from the DMA's position and books the frame
+ * that follows as a filler (see DECISION_LATE_MARGIN_ITEMS).
  */
-#define DECISION_POINT_PERCENT_OF_ROWS 75
+#define DECISION_POINT_PERCENT_OF_ROWS 90
+
+/*
+ * A decision is too late once the DMA has fetched one of a list's last this
+ * many items: the last item's link may already have been read. Two items
+ * leave a line (or a hold block) of margin between the check and the store.
+ */
+#define DECISION_LATE_MARGIN_ITEMS 2
 
 /*
  * Offset of the link to the next item inside one GDMA list item
@@ -159,6 +170,8 @@ typedef struct {
     gdma_link_list_handle_t list;
     uintptr_t head;                    /* address of the first item */
     volatile uintptr_t* tail_next_link; /* link field of the last item */
+    uintptr_t late_from_item;          /* a decision is too late once the DMA has
+                                          fetched this item or a later one */
 } frame_list_t;
 
 struct squid_scan {
@@ -176,6 +189,7 @@ struct squid_scan {
     /* GDMA: one list per queue slot, and one of all-hold lines that fills the
      * stream when no frame is queued in time. */
     gdma_channel_handle_t dma_channel;
+    uint32_t dma_channel_id;          /* for reading the DMA's position from the interrupt */
     frame_list_t slot_lists[SQUID_SCAN_QUEUE_SLOTS];
     frame_list_t hold_list;
     uintptr_t dma_item_stride; /* bytes from one list item to the next (same in every list) */
@@ -223,6 +237,8 @@ struct squid_scan {
                                              scanned once the frame playing ends */
     bool playing_hold;                 /* the frame playing is a filler hold frame */
     int playing_repeats_started;       /* frames of the playing call started so far */
+    int resume_repeats_started;        /* >0: next_call was cut short by a late decision
+                                          after this many of its frames */
     const frame_list_t* playing_list;  /* list of the frame playing */
     volatile uint32_t decisions;       /* successors chosen in this stream */
     volatile uint32_t stream_frames;   /* frames finished in this stream */
@@ -233,6 +249,7 @@ struct squid_scan {
     volatile uint32_t underruns;
     volatile uint32_t late_frames;
     volatile uint32_t missed_decisions;
+    volatile uint32_t late_decisions;
 
     squid_scan_stats_t stats;
 };
@@ -258,10 +275,10 @@ FORCE_INLINE_ATTR void disconnect_gate_clock(squid_scan_t* scan) {
 /* ------------------------------------------------------------------------- */
 
 /*
- * The stream's decision point, three quarters into every frame (a DMA EOF
- * mark on that line's list item). The DMA is reading the list of the frame
- * playing and will reach its end in a quarter frame; this chooses where it
- * goes then, by rewriting that list's last link:
+ * The stream's decision point, 90 % into every frame (a DMA EOF mark on that
+ * line's list item). The DMA is reading the list of the frame playing and
+ * will reach its end in about 1.25 ms; this chooses where it goes then, by
+ * rewriting that list's last link (unless it is already too late, below):
  *   - the same list again, while the call playing has repeats left;
  *   - else the next queued call's list;
  *   - else, if the stream is ending, nowhere that matters: auto-next-frame is
@@ -272,7 +289,7 @@ FORCE_INLINE_ATTR void disconnect_gate_clock(squid_scan_t* scan) {
  * It also notes how many calls will have been scanned when the frame playing
  * ends; the frame-end interrupt publishes that in calls_finished. Reporting
  * a call done at its own frame end, not at the next decision point, gives the
- * task three quarters of a frame to render the next one when the engine has
+ * task 0.9 of a frame to render the next one when the engine has
  * two frame buffers (it waits for the buffer of the call before the one
  * playing).
  */
@@ -283,8 +300,33 @@ static bool IRAM_ATTR on_decision_point(gdma_channel_handle_t channel, gdma_even
     squid_scan_t* scan = argument;
     if (!scan->stream_running || scan->stop_at_frame_end) return false;
 
-    const frame_list_t* successor = &scan->hold_list;
     int playing_slot = (int)((scan->next_call - 1) % SQUID_SCAN_QUEUE_SLOTS);
+    bool repeats_left =
+        !scan->playing_hold && scan->playing_repeats_started < scan->slot_repeats[playing_slot];
+
+    /*
+     * Too late? Once the DMA has fetched one of the last items, it may have
+     * read the last link already: the one the frame-end interrupt set to the
+     * all-hold list. So a filler frame follows whatever is chosen now; book
+     * it so. A call cut short by it resumes after the filler with the frames
+     * it has left (the filler is a 0 V frame, as between runs).
+     */
+    uintptr_t fetched_item = axi_dma_ll_tx_get_prefetched_desc_addr(&AXI_DMA, scan->dma_channel_id);
+    if (fetched_item < scan->playing_list->head || fetched_item >= scan->playing_list->late_from_item) {
+        scan->late_decisions++;
+        scan->late_frames++;
+        if (repeats_left) {
+            scan->resume_repeats_started = scan->playing_repeats_started;
+            scan->next_call--;
+        }
+        scan->playing_hold = true;
+        scan->playing_list = &scan->hold_list;
+        scan->calls_finished_at_frame_end = scan->next_call;
+        scan->decisions++;
+        return false;
+    }
+
+    const frame_list_t* successor = &scan->hold_list;
     /* end_requested first: the task stores it after its last calls_queued, so
      * seeing it set means seeing every call queued before it. */
     bool end_requested = __atomic_load_n(&scan->end_requested, __ATOMIC_ACQUIRE);
@@ -292,7 +334,7 @@ static bool IRAM_ATTR on_decision_point(gdma_channel_handle_t channel, gdma_even
     /* Unless the call playing repeats, it is done when this frame ends (a
      * filler hold frame plays no call: every call before next_call is done). */
     uint32_t finished_at_frame_end = scan->next_call;
-    if (!scan->playing_hold && scan->playing_repeats_started < scan->slot_repeats[playing_slot]) {
+    if (repeats_left) {
         successor = scan->playing_list;
         scan->playing_repeats_started++;
         finished_at_frame_end = scan->next_call - 1;
@@ -300,7 +342,8 @@ static bool IRAM_ATTR on_decision_point(gdma_channel_handle_t channel, gdma_even
         successor = &scan->slot_lists[scan->next_call % SQUID_SCAN_QUEUE_SLOTS];
         scan->next_call++;
         scan->playing_hold = false;
-        scan->playing_repeats_started = 1;
+        scan->playing_repeats_started = scan->resume_repeats_started + 1;
+        scan->resume_repeats_started = 0;
     } else if (end_requested) {
         /* Settings only take effect through the update bit. */
         lcd_ll_enable_auto_next_frame(scan->lcd.dev, false);
@@ -618,12 +661,20 @@ static squid_err_t create_frame_list(const gdma_buffer_mount_config_t* mounts, i
     }
     frame_list_out->head = gdma_link_get_head_addr(frame_list_out->list);
     uintptr_t tail_item = gdma_link_get_item_addr(frame_list_out->list, -1);
+    int late_from_index = mount_count - DECISION_LATE_MARGIN_ITEMS;
+    if (late_from_index < 1) late_from_index = 1;
+    frame_list_out->late_from_item = gdma_link_get_item_addr(frame_list_out->list, late_from_index);
     frame_list_out->tail_next_link = (volatile uintptr_t*)(tail_item + DMA_ITEM_NEXT_LINK_OFFSET);
     bool laid_out_as_expected = *frame_list_out->tail_next_link == frame_list_out->head &&
                                 esp_cache_get_line_size_by_addr((const void*)tail_item) == 0;
+    /* The late-decision check compares addresses: items must ascend. */
+    uintptr_t previous_item = 0;
     for (int item = 0; item < mount_count && laid_out_as_expected; item++) {
-        uintptr_t buffer_field = gdma_link_get_item_addr(frame_list_out->list, item) + DMA_ITEM_BUFFER_OFFSET;
-        laid_out_as_expected = *(volatile uintptr_t*)buffer_field == (uintptr_t)mounts[item].buffer;
+        uintptr_t item_address = gdma_link_get_item_addr(frame_list_out->list, item);
+        uintptr_t buffer_field = item_address + DMA_ITEM_BUFFER_OFFSET;
+        laid_out_as_expected = *(volatile uintptr_t*)buffer_field == (uintptr_t)mounts[item].buffer &&
+                               item_address > previous_item;
+        previous_item = item_address;
     }
     if (!laid_out_as_expected) {
         ESP_LOGE(TAG, "DMA list items are not laid out as this backend expects");
@@ -639,6 +690,17 @@ static squid_err_t create_dma(squid_scan_t* scan) {
                         "allocate DMA channel");
     RETURN_ON_ESP_ERROR(gdma_connect(scan->dma_channel, GDMA_MAKE_TRIGGER(GDMA_TRIG_PERIPH_LCD, 0)),
                         "connect DMA to LCD");
+    /* The decision point reads the channel's fetched-item register directly
+     * (AXI_DMA, the S31's one AXI GDMA group). */
+    int dma_group_id = -1;
+    int dma_channel_id = -1;
+    RETURN_ON_ESP_ERROR(gdma_get_group_channel_id(scan->dma_channel, &dma_group_id, &dma_channel_id),
+                        "read DMA channel id");
+    if (AXI_DMA_LL_GET_HW(dma_group_id) != &AXI_DMA || dma_channel_id < 0) {
+        ESP_LOGE(TAG, "unexpected AXI DMA group %d channel %d", dma_group_id, dma_channel_id);
+        return SQUID_ERR_STATE;
+    }
+    scan->dma_channel_id = (uint32_t)dma_channel_id;
 
     /* The list is reused for every repeat: the hardware must neither check nor
      * clear the items' owner bits. */
@@ -1020,6 +1082,7 @@ static void start_stream(squid_scan_t* scan) {
     scan->calls_finished_at_frame_end = call;
     scan->playing_hold = false;
     scan->playing_repeats_started = 1;
+    scan->resume_repeats_started = 0;
     scan->playing_list = first_list;
     scan->end_requested = false;
     scan->stop_at_frame_end = false;
@@ -1096,6 +1159,7 @@ squid_err_t squid_scan_finish(squid_scan_t* scan) {
     stats->underruns = scan->underruns;
     stats->late_frames = scan->late_frames;
     stats->missed_decisions = scan->missed_decisions;
+    stats->late_decisions = scan->late_decisions;
     stats->last_stream_frames = scan->stream_frames;
     stats->last_stream_shortest_frame_us = scan->stream_frames > 1 ? scan->shortest_frame_us : 0;
     stats->last_stream_longest_frame_us = scan->longest_frame_us;

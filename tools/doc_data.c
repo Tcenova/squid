@@ -37,7 +37,7 @@
 #define GATE_CLOCK_FALL_TICKS 1u         /* earliest fall after the reset */
 #define SPV_SETUP_MARGIN_NS 400u         /* wanted SPV setup before CKV falls */
 #define LATCH_TO_DATA_EXTRA_CLOCKS 1u    /* keeps XLE end to data above 200 ns */
-#define DECISION_POINT_PERCENT_OF_ROWS 75
+#define DECISION_POINT_PERCENT_OF_ROWS 90
 #define HOLD_BLOCK_MAX_ROWS 8
 #define DMA_ITEM_MAX_BYTES 4032
 

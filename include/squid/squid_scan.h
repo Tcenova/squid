@@ -13,7 +13,7 @@
  *                          D0..D7 -> source data
  *   GDMA                   three slot lists and one all-hold list, one item
  *                          per line, each pointing at a drive row; an
- *                          interrupt 3/4 into each frame links the list
+ *                          interrupt 90 % into each frame links the list
  *                          playing to the next (itself for a repeat)
  *   MCPWM timer            CKV; restarted by every XLE rising edge, so it
  *                          cannot drift from the lines
@@ -121,13 +121,17 @@ typedef struct {
     uint32_t timeouts;         /**< streams stopped because frames did not finish in time */
     /**
      * All-hold filler frames: the next frame was not queued by the decision
-     * point (three quarters into the frame before). Each one delays the
-     * update by a frame but keeps the frame period exact.
+     * point (90 % into the frame before), or the decision itself came too
+     * late. Each one delays the update by a frame but keeps the frame period
+     * exact.
      */
     uint32_t late_frames;
-    /** Frames that ended before their decision point had run (should stay 0:
-     * the DMA then followed a stale link). */
+    /** Frames that ended before their decision point had run (should stay 0). */
     uint32_t missed_decisions;
+    /** Decision points that ran after the DMA had reached the end of the
+     * frame's list (should stay 0): the frame after was played, and booked,
+     * as a filler. Counted in late_frames too. */
+    uint32_t late_decisions;
     uint32_t last_scan_us;     /**< duration of the last squid_scan_queue_frame call, waiting included */
     uint32_t last_prepare_us;  /**< part of it spent on cache write-back and DMA list setup */
     /** The last stream, measured between frame-end interrupts. */
@@ -172,8 +176,8 @@ const squid_scan_timing_t* squid_scan_get_timing(const squid_scan_t* scan);
  * unchanged until the frames have been scanned. At most
  * SQUID_SCAN_QUEUE_SLOTS calls are queued at a time: the call waits for a slot.
  *
- * Once running, a frame queued later than three quarters into the frame
- * before it misses that frame's end: an all-hold frame is scanned in between
+ * Once running, a frame queued later than 90 % into the frame before it
+ * misses that frame's end: an all-hold frame is scanned in between
  * (see squid_scan_stats_t.late_frames).
  *
  * squid_scan_wait_until_pending returns once at most `pending_calls_allowed`

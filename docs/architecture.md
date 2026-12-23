@@ -211,7 +211,7 @@ frame writes the row addresses into a free slot's list and writes the rows
 back from the CPU cache (see [Memory](#memory)). That is the only per-frame
 CPU work in the backend; it reads and writes no pixel data itself.
 
-Three quarters of the way through every frame, a DMA interrupt (the
+90 % of the way through every frame, a DMA interrupt (the
 **decision point**) chooses what the DMA reads after the current frame. It
 does this by rewriting the link at the end of the current list:
 
@@ -257,7 +257,7 @@ sequenceDiagram
     Scan->>DMA: start on slot 1's list
     Task->>Scan: queue frame 4: waits for a free slot
     Note over Task: blocked on a semaphore,<br/>the core is free
-    DMA->>ISR: decision point in frame 1 (75 %)
+    DMA->>ISR: decision point in frame 1 (90 %)
     ISR->>DMA: frame 1 has repeats left: link to slot 1 again
     DMA->>ISR: decision point in the repeat
     ISR->>DMA: link to slot 2

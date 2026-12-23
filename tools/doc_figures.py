@@ -232,10 +232,10 @@ def draw_frame_layout(frame):
     decision_ms = (1 + frame["decision_item"] + 1) * line_ms
     frame_ms = frame["frame_lines"] * line_ms
     axis.axvline(decision_ms, ymin=0.06, ymax=0.78, color=COLOR_ACCENT, linewidth=1.5)
-    span(axis, decision_ms, frame_ms, -0.45, f"{frame_ms - decision_ms:.1f} ms to choose what follows")
-    axis.text(decision_ms - 0.1, -0.45,
-              f"decision point: EOF mark on item {frame['decision_item']} ({frame['decision_percent']} % of the rows)",
-              color=COLOR_ACCENT, ha="right", va="bottom", fontsize=9)
+    span(axis, decision_ms, frame_ms, -0.45, f"{frame_ms - decision_ms:.1f} ms")
+    axis.text(decision_ms - 0.1, -0.52,
+              f"decision point: EOF mark on item {frame['decision_item']} ({frame['decision_percent']} % of the rows), then this long to choose what follows",
+              color=COLOR_ACCENT, ha="right", va="top", fontsize=9)
 
     axis.set_yticks([rows["lines"] + height / 2, rows["slot"] + height / 2, rows["hold"] + height / 2])
     axis.set_yticklabels(["LCD_CAM lines", "slot list\n(frame data)", "all-hold list\n(filler frame)"])
