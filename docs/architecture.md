@@ -350,7 +350,7 @@ the power chip's kick-back measurement: `squid_vcom.h` explains the method.
 | Glass state | width x height / 2 | 416 KB | PSRAM, may be caller-provided |
 | Frame buffers | count x width x height / 4 | 624 KB for 3 | PSRAM, may be caller-provided |
 | Transition buffer (optional) | width x height | 832 KB | PSRAM, may be caller-provided |
-| DMA lists, zero rows, row table, per-row analysis | grows with the row count | about 45 KB (measured) | internal RAM |
+| DMA lists, zero rows, row table, per-row analysis | grows with the row count | about 72 KB | internal RAM |
 
 The DMA reads frame rows directly from PSRAM. Before a frame is queued, the
 backend writes its rows back from the CPU cache (`esp_cache_msync`).

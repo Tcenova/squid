@@ -78,8 +78,8 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
 ## Using squid
 
 A minimal display layer on the Metalio E-Ink4-Plus, condensed from
-`examples/first_light` (error handling left out for brevity). Every call
-returns a `squid_err_t`; check them in real code.
+`examples/first_light` (error handling left out for brevity). Calls
+that can fail return a `squid_err_t`; check them in real code.
 
 **Setup, once:**
 
@@ -134,7 +134,7 @@ void display_setup(void) {
 ```
 
 **One update:** images are 4-bit, `width / 2 * height` bytes, 0 = black,
-15 = white.
+15 = white, and must start at a 4-byte aligned address.
 
 ```c
 squid_err_t display_show(const uint8_t* image, int mode, unsigned flags) {
@@ -150,7 +150,7 @@ squid_err_t display_show(const uint8_t* image, int mode, unsigned flags) {
         .temperature_celsius = 25, /* measure it if the board can: it picks the table */
         .flags = flags,            /* 0: only changed pixels are driven */
     };
-    squid_update_stats_t stats;
+    squid_update_stats_t stats = {0};
     result = squid_engine_update(engine, &request, &sink, &stats);
     /* A power fault during the update means the panel was driven wrongly. */
     if (result == SQUID_OK) result = power.check_power(power.context);
@@ -191,6 +191,10 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 
 - **Tested on one board with one panel.** Check another panel's timing and
   VCOM as [adding a board](docs/adding-a-board.md) describes before powering it.
+- **Panels:** the scan backend drives an 8-bit data bus and widths that are a
+  multiple of 16 pixels (32 with a transition buffer).
+- **LCD_CAM is squid's alone.** The scan cannot share it with esp_lcd or a
+  camera driver; `squid_scan_create` returns `SQUID_ERR_STATE` then.
 - **ESP32-S3:** no scan backend yet (see "Supported hardware").
 - **Private ESP-IDF parts.** The scan backend uses private ESP-IDF headers and
   the layout of its DMA list items. It checks that layout when the scan is
@@ -202,7 +206,8 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
   through `esp_cache_msync`, which masks interrupts on that core while it
   works. Code that needs very low latency belongs on the other core.
 - **Pin levels after a stalled scan.** If the scan hardware stalls, squid stops
-  it and returns `SQUID_ERR_TIMING`. The levels the panel pins stop at have
+  it and returns `SQUID_ERR_TIMING` (`squid_engine_update` then returns
+  `SQUID_ERR_SINK`, as for every scan error). The levels the panel pins stop at have
   not been measured, so switch the panel's outputs and power off on any
   error, as the example above does.
 

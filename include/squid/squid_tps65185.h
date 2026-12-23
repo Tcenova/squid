@@ -12,7 +12,7 @@
  *
  * How those lines are wired is board specific (on the tested board they
  * hang off an I2C port expander), so this file only does the register
- * side; the board sequences the lines (see board_metalio_plus.c).
+ * side; squid_tps65185_power.h sequences the lines through the board.
  *
  * Registers are reached through an squid_tps65185_t: two functions that read
  * and write one register. squid_tps65185_on_i2c_device() makes one for an

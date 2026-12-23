@@ -3,7 +3,7 @@
  * mapping and the line layout.
  *
  * Only the ESP32-S31 is implemented so far. Other targets build a stub that
- * reports SQUID_ERR_ARG, so applications still link.
+ * reports SQUID_ERR_UNSUPPORTED, so applications still link.
  *
  * About the S31's LCD_CAM block:
  *   - It has a second clock gate and divider inside its own LCD_CLOCK register
@@ -75,9 +75,9 @@ static const char* TAG = "squid";
  */
 #define GATE_CLOCK_SYNC_LATENCY_TICKS 4u
 
-/* Where the CKV count is parked before a scan: this long after the fall, so
+/* Where the CKV count is parked before a scan: this long after the rise, so
  * no edge is due until the period wraps (~800 µs later). */
-#define GATE_CLOCK_PARKING_AFTER_FALL_TICKS 80u
+#define GATE_CLOCK_PARKING_AFTER_RISE_TICKS 80u
 
 /*
  * Where CKV's low pulse and XLE sit (squid_timing_place_latch does the
@@ -806,7 +806,7 @@ static squid_err_t create_dma(squid_scan_t* scan) {
 static squid_err_t create_gate_clock(squid_scan_t* scan) {
     const squid_scan_timing_t* timing = &scan->timing;
     uint32_t line_ticks = nanoseconds_to_ticks(timing->line_ns, GATE_CLOCK_TIMER_RESOLUTION_HZ);
-    if (line_ticks + GATE_CLOCK_PARKING_AFTER_FALL_TICKS + 1000u > GATE_CLOCK_TIMER_PERIOD_TICKS) {
+    if (line_ticks + GATE_CLOCK_PARKING_AFTER_RISE_TICKS + 1000u > GATE_CLOCK_TIMER_PERIOD_TICKS) {
         ESP_LOGE(TAG, "line too long for the CKV timer");
         return SQUID_ERR_TIMING;
     }
@@ -888,7 +888,7 @@ static squid_err_t create_gate_clock(squid_scan_t* scan) {
     RETURN_ON_ESP_ERROR(mcpwm_new_soft_sync_src(&parking_config, &scan->parking_sync),
                         "create CKV parking sync");
     /* Parked past the rise: no edge is due until the next XLE. */
-    scan->parking_ticks = rise_ticks + GATE_CLOCK_PARKING_AFTER_FALL_TICKS;
+    scan->parking_ticks = rise_ticks + GATE_CLOCK_PARKING_AFTER_RISE_TICKS;
 
     RETURN_ON_ESP_ERROR(mcpwm_timer_enable(scan->gate_clock_timer), "enable CKV timer");
     scan->gate_clock_timer_enabled = true;
@@ -994,8 +994,8 @@ static void stop_scan_hardware(squid_scan_t* scan) {
 }
 
 /*
- * Puts the CKV timer where it makes no edge for ~800 µs: past this line's
- * fall, output low. A software sync loads the count; then XLE takes over as
+ * Puts the CKV timer where it makes no edge for ~800 µs: past both edges of
+ * a line, output at the idle level (high). A software sync loads the count; then XLE takes over as
  * the sync source again. The first XLE of the scan arrives long before the
  * timer could wrap, so CKV's first pulse is the one in the SPV line.
  */

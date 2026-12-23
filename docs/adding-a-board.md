@@ -24,6 +24,9 @@ otherwise add one there. Write down where every number comes from (datasheet
 section, or a measurement). Numbers copied from another driver are not a
 source.
 
+The scan backend takes an 8-bit bus and a width that is a multiple of 16
+pixels, and needs at least one lead-in and one trailing line.
+
 `squid_timing_derive` turns the timing into the real line and frame times for
 the chip's clock and reports every limit it breaks. Add a host test that the
 new preset derives without errors, like the ones in `test/test_timing.c`.

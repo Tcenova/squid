@@ -228,6 +228,10 @@ The vector loads ignore the low address bits, so the engine uses the vector
 kernels only on 16-byte aligned buffers and falls back to the scalar kernel
 otherwise.
 
+On the S31 only core 1 has the vector unit. The first vector instruction a
+task runs binds that task to core 1, as ESP-IDF does for every coprocessor.
+Call `squid_engine_update` from a task that may stay there.
+
 ## GDMA async memcpy: banded rendering (optional)
 
 The transition buffer is 832 KB, so it lives in PSRAM. Each frame reads up to

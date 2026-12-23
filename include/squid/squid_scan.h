@@ -11,8 +11,8 @@
  *   LCD_CAM in RGB mode    pixel clock -> XCL    HSYNC -> XLE
  *                          DE -> XSTL            VSYNC -> SPV
  *                          D0..D7 -> source data
- *   GDMA                   three slot lists and one all-hold list, one item
- *                          per line, each pointing at a drive row; an
+ *   GDMA                   three slot lists, one item per line, each pointing
+ *                          at a drive row, and one all-hold list; an
  *                          interrupt 90 % into each frame links the list
  *                          playing to the next (itself for a repeat)
  *   MCPWM timer            CKV; restarted by every XLE rising edge, so it
