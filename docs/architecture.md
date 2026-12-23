@@ -195,7 +195,10 @@ moves the pushes to black and to white to the start of the update, where
 they are visible sooner. It costs more rendered frames, because fewer
 neighbouring phases drive alike.
 
-A DU table drives black and white only. Its phases render into two frames:
+A DU table drives black and white only. An update that asks DU for a gray
+target is refused before anything is scanned (`SQUID_ERR_NOT_FOUND`), as is
+one that needs a level change its table never drives: scanning it would leave
+the glass state wrong. Its phases render into two frames:
 one pushing frame, repeated, and one for the trailing hold phases:
 
 ![DU update](figures/update_du.svg)

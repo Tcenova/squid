@@ -146,7 +146,7 @@ squid_err_t display_show(const uint8_t* image, int mode, unsigned flags) {
     squid_update_request_t request = {
         .target_image = image,
         .waveform = squid_waveform_metalio(),
-        .mode = mode,              /* SQUID_MODE_GC16 (16 greys) or SQUID_MODE_DU (fast, black and white) */
+        .mode = mode,              /* SQUID_MODE_GC16 (16 greys) or SQUID_MODE_DU (fast, black and white targets only) */
         .temperature_celsius = 25, /* measure it if the board can: it picks the table */
         .flags = flags,            /* 0: only changed pixels are driven */
     };

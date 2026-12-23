@@ -27,7 +27,8 @@ typedef enum {
     SQUID_OK = 0,
     SQUID_ERR_ARG,       /**< an argument is NULL, out of range or inconsistent */
     SQUID_ERR_NO_MEM,    /**< a memory allocation failed */
-    SQUID_ERR_NOT_FOUND, /**< the waveform has no table for the requested mode */
+    SQUID_ERR_NOT_FOUND, /**< the waveform has no table for the requested mode, or the
+                              table cannot reach a requested gray level */
     SQUID_ERR_TIMING,    /**< the derived timing violates a panel limit */
     SQUID_ERR_SINK,      /**< the frame sink (hardware scan or simulator) reported a failure */
     SQUID_ERR_IO,        /**< a file could not be written, or a bus transfer failed */

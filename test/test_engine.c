@@ -178,6 +178,22 @@ static void fill_random_image(uint8_t* image) {
     }
 }
 
+/* DU shows black and white only: for that mode, rounds the target of every
+ * pixel to one of them. With `image_before`, pixels that do not change keep
+ * their gray level, as a differential update allows. */
+static void round_targets_for_mode(uint8_t* target_image, const uint8_t* image_before, int mode) {
+    if (mode != SQUID_MODE_DU) return;
+    for (int row = 0; row < PANEL_HEIGHT; row++) {
+        uint8_t* target_row = target_image + row * (PANEL_WIDTH / 2);
+        const uint8_t* row_before = image_before ? image_before + row * (PANEL_WIDTH / 2) : NULL;
+        for (int pixel_index = 0; pixel_index < PANEL_WIDTH; pixel_index++) {
+            uint8_t level = squid_level_get(target_row, pixel_index);
+            if (row_before && level == squid_level_get(row_before, pixel_index)) continue;
+            squid_level_set(target_row, pixel_index, level < 8 ? SQUID_LEVEL_BLACK : SQUID_LEVEL_WHITE);
+        }
+    }
+}
+
 static uint8_t image_level(const uint8_t* image, int row, int pixel_index) {
     return squid_level_get(image + row * (PANEL_WIDTH / 2), pixel_index);
 }
@@ -210,6 +226,8 @@ static void test_planned_update_matches_unplanned_reference(void) {
             static uint8_t second_image[IMAGE_BYTES] __attribute__((aligned(4)));
             fill_random_image(first_image);
             fill_random_image(second_image);
+            round_targets_for_mode(first_image, NULL, modes[mode_index]);
+            round_targets_for_mode(second_image, NULL, modes[mode_index]);
 
             squid_sim_panel_t planned_panel;
             squid_sim_panel_t reference_panel;
@@ -423,6 +441,56 @@ static void test_du_moves_pixels_toward_their_targets(void) {
     squid_engine_destroy(engine);
 }
 
+/* One update of an engine whose glass shows `glass_level` everywhere, with
+ * one pixel's target set to `target_level`. Checks that a refused update
+ * scans nothing and leaves the glass state alone. */
+static void check_one_pixel_update(const squid_waveform_t* waveform, int mode, unsigned flags,
+                                   uint8_t glass_level, uint8_t target_level, squid_err_t expected) {
+    squid_engine_t* engine = create_engine(SQUID_PACKING_FIRST_PIXEL_HIGH_BITS);
+    squid_engine_fill_glass_state(engine, glass_level);
+    static uint8_t target_image[IMAGE_BYTES] __attribute__((aligned(4)));
+    memcpy(target_image, squid_engine_glass_state(engine), IMAGE_BYTES);
+    squid_level_set(target_image + 6 * (PANEL_WIDTH / 2), 21, target_level);
+
+    recording_sink_t recorder;
+    recording_sink_reset(&recorder, SQUID_PACKING_FIRST_PIXEL_HIGH_BITS);
+    squid_frame_sink_t sink = recording_sink(&recorder);
+    squid_update_request_t request = make_request(target_image, mode);
+    request.waveform = waveform;
+    request.flags = flags;
+    squid_update_stats_t stats;
+    CHECK_EQUAL_INT(expected, squid_engine_update(engine, &request, &sink, &stats));
+    bool updated = expected == SQUID_OK;
+    CHECK_EQUAL_INT(updated ? target_level : glass_level, image_level(squid_engine_glass_state(engine), 6, 21));
+    CHECK((recorder.frames_received > 0) == updated);
+    CHECK_EQUAL_INT(recorder.scans_received, stats.frames_scanned);
+    squid_engine_destroy(engine);
+}
+
+/* An update the table cannot carry out is refused before anything is scanned. */
+static void test_unreachable_targets_are_refused(void) {
+    squid_metalio_waveforms_init();
+    const squid_waveform_t* metalio = squid_waveform_metalio();
+    const unsigned at_once = SQUID_UPDATE_START_ALL_TRANSITIONS_AT_ONCE;
+    /* DU: black and white from any level, but no gray, driven by the table or not. */
+    check_one_pixel_update(metalio, SQUID_MODE_DU, 0, 9, SQUID_LEVEL_BLACK, SQUID_OK);
+    check_one_pixel_update(metalio, SQUID_MODE_DU, 0, 9, SQUID_LEVEL_WHITE, SQUID_OK);
+    for (uint8_t gray = 1; gray < SQUID_LEVEL_WHITE; gray++) {
+        check_one_pixel_update(metalio, SQUID_MODE_DU, 0, SQUID_LEVEL_WHITE, gray, SQUID_ERR_NOT_FOUND);
+        check_one_pixel_update(metalio, SQUID_MODE_DU, at_once, SQUID_LEVEL_BLACK, gray, SQUID_ERR_NOT_FOUND);
+        check_one_pixel_update(metalio, SQUID_MODE_GC16, 0, SQUID_LEVEL_WHITE, gray, SQUID_OK);
+    }
+    /* Any mode: a level change the table leaves undriven. */
+    test_waveform_t table;
+    test_waveform_init(&table, SQUID_MODE_GC16, 1, 4);
+    test_waveform_set(&table, 0, 1, 15, 3, SQUID_DRIVE_TOWARD_BLACK);
+    check_one_pixel_update(test_waveform_get(&table), SQUID_MODE_GC16, 0, 15, 3, SQUID_OK);
+    check_one_pixel_update(test_waveform_get(&table), SQUID_MODE_GC16, 0, 15, 4, SQUID_ERR_NOT_FOUND);
+    /* Unchanged pixels need no drive, even when every pixel is asked for. */
+    check_one_pixel_update(test_waveform_get(&table), SQUID_MODE_GC16, SQUID_UPDATE_DRIVE_ALL_PIXELS, 15, 3,
+                           SQUID_OK);
+}
+
 
 /* ---- oracle: every frame checked against the waveform table directly ---- */
 
@@ -485,6 +553,8 @@ static void test_every_frame_matches_waveform_table(void) {
             squid_level_set(target_image + (pixel / PANEL_WIDTH) * (PANEL_WIDTH / 2),
                           pixel % PANEL_WIDTH, (uint8_t)(test_random() & 15));
         }
+        bool drive_all_pixels = trial % 3 == 0;
+        round_targets_for_mode(target_image, drive_all_pixels ? NULL : first_image, modes[(trial + trial / 3) % 3]);
         memcpy(glass_before, first_image, IMAGE_BYTES);
 
         squid_rect_t area = {.left = (int)(test_random() % 40), .top = (int)(test_random() % 12),
@@ -498,10 +568,10 @@ static void test_every_frame_matches_waveform_table(void) {
             .target_image = target_image,
             .glass_before = glass_before,
             .widened_area = {widened_left, area.top, widened_right - widened_left, clamped_bottom - area.top},
-            .drive_all_pixels = (trial % 3) == 0,
+            .drive_all_pixels = drive_all_pixels,
             .packing = packing,
         };
-        squid_update_request_t request = make_request(target_image, modes[trial % 3]);
+        squid_update_request_t request = make_request(target_image, modes[(trial + trial / 3) % 3]);
         oracle.phases = squid_waveform_find_phases(request.waveform, request.mode, 25);
         request.area = (trial % 4 == 0) ? NULL : &area;
         if (!request.area) oracle.widened_area = (squid_rect_t){0, 0, PANEL_WIDTH, PANEL_HEIGHT};
@@ -564,6 +634,7 @@ static void test_start_all_transitions_at_once_keeps_each_sequence(void) {
             uint8_t level = pick == 0 ? 0 : pick == 1 ? 15 : (uint8_t)(test_random() & 15);
             squid_level_set(target_image + (pixel / PANEL_WIDTH) * (PANEL_WIDTH / 2), pixel % PANEL_WIDTH, level);
         }
+        round_targets_for_mode(target_image, first_image, modes[trial % 3]);
 
         static code_recorder_t recorder;
         memset(&recorder, 0, sizeof(recorder));
@@ -728,6 +799,7 @@ static void test_queueing_sink_gets_same_frames_without_overwrites(void) {
         int buffer_count = 1 + trial % 3;
         fill_random_image(first_image);
         fill_random_image(target_image);
+        round_targets_for_mode(target_image, first_image, modes[trial / 3]);
         squid_update_request_t request = make_request(target_image, modes[trial / 3]);
 
         squid_engine_config_t config = {
@@ -915,6 +987,7 @@ static void run_suite(void) {
     RUN_TEST(test_sink_failure_leaves_glass_state_unchanged);
     RUN_TEST(test_tables_with_phase_times_are_refused);
     RUN_TEST(test_du_moves_pixels_toward_their_targets);
+    RUN_TEST(test_unreachable_targets_are_refused);
     RUN_TEST(test_every_frame_matches_waveform_table);
     RUN_TEST(test_start_all_transitions_at_once_keeps_each_sequence);
     RUN_TEST(test_rejects_unaligned_target_image);

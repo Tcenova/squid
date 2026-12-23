@@ -544,6 +544,15 @@ static void paint_random_grays(uint8_t* image) {
     fill_random(image, IMAGE_BYTES);
 }
 
+/* As paint_random_grays, but only black and white: the only targets DU can show. */
+static void paint_random_black_and_white(uint8_t* image) {
+    paint_random_grays(image);
+    for (int byte_index = 0; byte_index < IMAGE_BYTES; byte_index++) {
+        /* Each pixel's low bit decides: 0x1 -> 0xF, 0x0 -> 0x0. */
+        image[byte_index] = (uint8_t)((image[byte_index] & 0x11) * 0xF);
+    }
+}
+
 /* Black "text" on white: 12-pixel lines on a 16-pixel pitch, 30% ink, margins. */
 static void paint_text_page(uint8_t* image) {
     memset(image, 0xFF, IMAGE_BYTES);
@@ -930,7 +939,7 @@ void run_frame_bench(void) {
                    SQUID_MODE_GL16, 0, NULL, frame_scan_us);
     measure_update("DU diff, white -> text page", paint_white, paint_text_page, SQUID_MODE_DU, 0,
                    NULL, frame_scan_us);
-    measure_update("DU diff, 200x120 box", paint_white, paint_random_grays, SQUID_MODE_DU, 0, &box,
+    measure_update("DU diff, 200x120 box", paint_white, paint_random_black_and_white, SQUID_MODE_DU, 0, &box,
                    frame_scan_us);
     printf("frame bench done\n");
 }

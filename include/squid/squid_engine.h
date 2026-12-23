@@ -233,6 +233,15 @@ void squid_engine_fill_glass_state(squid_engine_t* engine, uint8_t level);
 
 /**
  * Drive the panel from the glass state to the request's target image.
+ *
+ * Returns SQUID_ERR_NOT_FOUND, with nothing scanned and the glass state
+ * unchanged, when the waveform has no table for the mode or the table cannot
+ * bring a pixel to its target: SQUID_MODE_DU or SQUID_MODE_A2 would have to drive a
+ * pixel to a gray level (they reach black and white only), or the table never drives one
+ * of the level changes asked for. Use a gray mode (SQUID_MODE_GC16,
+ * SQUID_MODE_GL16) for those targets. Unchanged gray pixels are fine in a
+ * differential DU update.
+ *
  * On success the glass state equals the target inside the area. If the sink
  * fails, the glass state is left unchanged and SQUID_ERR_SINK is returned; if
  * the row copier fails, the same with SQUID_ERR_IO. After a failure the engine

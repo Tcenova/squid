@@ -590,6 +590,41 @@ static const squid_waveform_phases_t* reschedule_to_start_at_once(squid_engine_t
     return &engine->rescheduled_phases;
 }
 
+/* True when `phases` pushes a pixel going from `current_level` to `target_level` in any phase. */
+static bool transition_is_driven(const squid_waveform_phases_t* phases, uint8_t current_level,
+                                 uint8_t target_level) {
+    int phase_count = squid_waveform_phase_count(phases);
+    for (int phase = 0; phase < phase_count; phase++) {
+        if (squid_waveform_drive_code(phases, phase, current_level, target_level) != SQUID_DRIVE_HOLD) return true;
+    }
+    return false;
+}
+
+/*
+ * True when the table can bring every transition in `present` to its target
+ * level. Two cases cannot be: a change the table never drives (the pixel would
+ * keep its old level), and a gray target in DU or A2, modes for black and
+ * white targets only (the pixel would stay as it is or go to black or white).
+ * Scanning them would leave the glass state wrong, and with it every later
+ * differential update of those pixels. An unchanged pixel the table leaves
+ * alone is fine in any mode.
+ */
+static bool transitions_reach_targets(const squid_waveform_phases_t* phases, int mode,
+                                      const squid_transition_set_t* present) {
+    bool black_and_white_mode = mode == SQUID_MODE_DU || mode == SQUID_MODE_A2;
+    for (int transition = 0; transition < 256; transition++) {
+        if (!squid_transition_set_contains(present, (uint8_t)transition)) continue;
+        uint8_t target_level = squid_transition_target((uint8_t)transition);
+        uint8_t current_level = squid_transition_current((uint8_t)transition);
+        bool changed = target_level != current_level;
+        bool driven = transition_is_driven(phases, current_level, target_level);
+        if (changed && !driven) return false;
+        bool gray_target = target_level != SQUID_LEVEL_BLACK && target_level != SQUID_LEVEL_WHITE;
+        if (black_and_white_mode && gray_target && driven) return false;
+    }
+    return true;
+}
+
 /* Pass 2: build engine->plan from the update flags. */
 static squid_err_t plan_frames(squid_engine_t* engine, const squid_waveform_phases_t* phases,
                              const squid_transition_set_t* transitions_present,
@@ -908,6 +943,10 @@ squid_err_t squid_engine_update(squid_engine_t* engine, const squid_update_reque
     stats.analysis_us = (int32_t)(planning_start_us - analysis_start_us);
 
     if (stats.dirty_rows > 0) {
+        if (!transitions_reach_targets(phases, request->mode, &transitions_present)) {
+            if (stats_out) *stats_out = stats; /* nothing was scanned */
+            return SQUID_ERR_NOT_FOUND;
+        }
         if (request->flags & SQUID_UPDATE_START_ALL_TRANSITIONS_AT_ONCE) {
             phases = reschedule_to_start_at_once(engine, phases, &transitions_present);
             if (phases == &engine->rescheduled_phases) stats.rescheduled_phases = phases->phases;
