@@ -1,6 +1,6 @@
 # Panel-power-off bring-up of the scan backend on the Metalio E-Ink4-Plus.
 # Never powers the panel; see main/scan_bringup_main.c.
-#   . ~/esp/esp-idf-v6.1/export.sh
+#   . ~/esp/esp-idf/export.sh
 #   idf.py -C examples/scan_bringup set-target esp32s31 build
 # SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.16)

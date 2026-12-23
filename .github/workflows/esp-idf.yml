@@ -18,12 +18,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        idf: [v6.1, v6.1.1]
+        # 6.1.1 is the oldest version that works: see idf_component.yml.
+        idf: [v6.1.1]
         target: [esp32s31]
         project: [examples/first_light, examples/scan_bringup, benchmarks/kernels]
         include:
-          - {idf: v6.1, target: esp32s3, project: examples/first_light}
-          - {idf: v6.1, target: esp32s3, project: benchmarks/kernels}
+          - {idf: v6.1.1, target: esp32s3, project: examples/first_light}
+          - {idf: v6.1.1, target: esp32s3, project: benchmarks/kernels}
     steps:
       # ESP-IDF names a component after its directory, so it must be "squid"
       # whatever the repository (or a fork) is called.

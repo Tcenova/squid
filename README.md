@@ -17,7 +17,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (ED047TC2-class panel, TPS65185 power chip). |
-| ESP32-S3 | **Not supported yet.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1), but the scan backend is ESP32-S31 only: on other targets it is a stub that returns `SQUID_ERR_ARG`. The vector kernels are S31 instructions too, so the S3 uses the plain C kernels. Nothing has run on an S3, and there is no S3 board file. |
+| ESP32-S3 | **Not supported yet.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1), but the scan backend is ESP32-S31 only: on other targets it is a stub that returns `SQUID_ERR_ARG`. The vector kernels are S31 instructions too, so the S3 uses the plain C kernels. Nothing has run on an S3, and there is no S3 board file. |
 
 ## Layout
 
@@ -56,7 +56,7 @@ ctest --test-dir build --output-on-failure
 ## Build an ESP32 example or benchmark
 
 ```sh
-. ~/esp/esp-idf-v6.1/export.sh
+. ~/esp/esp-idf/export.sh
 idf.py -C examples/first_light set-target esp32s31 build flash monitor
 ```
 
@@ -70,8 +70,8 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
 - **PlatformIO:** `library.json` builds the core, the ESP backend and the
   vendored tables; add the repository as a library (`lib_deps` with a path or
   git URL).
-- **Requirements:** ESP-IDF 6.1 or newer (the first with ESP32-S31 support; 6.1
-  and 6.1.1 are tested), PSRAM enabled
+- **Requirements:** ESP-IDF 6.1.1 or newer (6.1.1 is the version tested; 6.1
+  has only preview support for the ESP32-S31 and does not build squid), PSRAM enabled
   (`CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_USE_MALLOC=y`) for the image and frame
   buffers. The examples' `sdkconfig.defaults` show a working set.
 

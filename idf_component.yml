@@ -6,6 +6,8 @@ targets:
   - esp32s31
   - esp32s3 # compiles only: the scan backend is a stub there
 dependencies:
-  # The first release with ESP32-S31 support. The scan backend uses private
-  # ESP-IDF headers and DMA structures, so test a newer version before use.
-  idf: ">=6.1"
+  # The first release with full ESP32-S31 support: in 6.1 the chip is a preview
+  # target, without the LCD core clock functions the scan backend calls. The
+  # backend uses private ESP-IDF headers and DMA structures, so test a newer
+  # version before use.
+  idf: ">=6.1.1"
