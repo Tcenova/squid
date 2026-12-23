@@ -125,14 +125,20 @@ def draw_line_timing(line):
     step_signal(overview, row_of["XSTL"], [s + line["data_start_ns"] for s in data_starts]
                 + [s + line["data_end_ns"] for s in data_starts], 1, end_ns)
     bus_row = row_of["D0..D7"]
-    overview.plot([0, end_ns / 1000], [bus_row + 0.35] * 2, color=COLOR_SIGNAL, linewidth=1.5)
+    # The idle bus is a line at mid height, drawn only between the data boxes
+    # so that it does not cross their labels.
+    idle_from = 0.0
     for start in data_starts:
         left = (start + line["data_start_ns"]) / 1000
         width = (line["data_end_ns"] - line["data_start_ns"]) / 1000
+        overview.plot([idle_from, left], [bus_row + 0.35] * 2, color=COLOR_SIGNAL, linewidth=1.5)
+        idle_from = left + width
+        # Above the grid lines (zorder 1.5), below the text (3).
         overview.add_patch(plt.Rectangle((left, bus_row), width, 0.7, facecolor=COLOR_DATA,
-                                         edgecolor=COLOR_SIGNAL, linewidth=1))
+                                         edgecolor=COLOR_SIGNAL, linewidth=1, zorder=2))
         overview.text(left + width / 2, bus_row + 0.35, f"{line['data_clocks']} bytes: one row of drive codes",
                       ha="center", va="center", fontsize=8.5)
+    overview.plot([idle_from, end_ns / 1000], [bus_row + 0.35] * 2, color=COLOR_SIGNAL, linewidth=1.5)
     for index in range(lines_shown):
         label = "line 0: SPV low, no data" if index == 0 else f"line {index}: data"
         overview.text((index + 0.5) * line_ns / 1000, -0.35, label, ha="center", color=COLOR_MUTED, fontsize=9)
