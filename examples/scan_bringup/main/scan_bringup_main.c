@@ -524,10 +524,11 @@ static void run_update(const char* label, uint32_t frame_memory, int mode, unsig
            (unsigned)late, total_us / 1000.0, total_us / 1000.0 / frame_ms,
            timed.time_in_scan_us / 1000.0, (total_us - timed.time_in_scan_us) / 1000.0);
     if (frame_buffer_count) {
-        printf("%-44s frame ends %u..%u us apart, %u missed decisions\n", "",
+        printf("%-44s frame ends %u..%u us apart, %u missed decisions, %u late decisions\n", "",
                (unsigned)scan_after.last_stream_shortest_frame_us,
                (unsigned)scan_after.last_stream_longest_frame_us,
-               (unsigned)(scan_after.missed_decisions - scan_before.missed_decisions));
+               (unsigned)(scan_after.missed_decisions - scan_before.missed_decisions),
+               (unsigned)(scan_after.late_decisions - scan_before.late_decisions));
     }
     check(result == SQUID_OK, "update completed");
 done:
@@ -625,11 +626,13 @@ void app_main(void) {
     squid_scan_stats_t stats;
     squid_scan_get_stats(scan, &stats);
     printf("\nscan stats: %u queued, %u streams, %u frames, %u filler, %u missed decisions, "
-           "%u underruns, %u timeouts, last prepare %u us\n",
+           "%u late decisions, %u underruns, %u timeouts, last prepare %u us\n",
            (unsigned)stats.scans, (unsigned)stats.streams, (unsigned)stats.frames_scanned,
            (unsigned)stats.late_frames, (unsigned)stats.missed_decisions,
-           (unsigned)stats.underruns, (unsigned)stats.timeouts, (unsigned)stats.last_prepare_us);
+           (unsigned)stats.late_decisions, (unsigned)stats.underruns, (unsigned)stats.timeouts,
+           (unsigned)stats.last_prepare_us);
     check(stats.missed_decisions == 0, "no missed decisions");
+    check(stats.late_decisions == 0, "no late decisions");
     check(stats.underruns == 0, "no FIFO underruns");
     printf("\nbring-up done: %d failure(s)\n", failures);
 }
