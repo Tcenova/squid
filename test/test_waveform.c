@@ -8,6 +8,10 @@
 #include "test_framework.h"
 #include "test_waveforms.h"
 
+/* Defined, without a header, by the vendored file (src/waveforms/epdiy_tables.c compiles it). */
+extern const EpdWaveformPhases epd_wp_ED047TC2_2_5, epd_wp_ED047TC2_2_6, epd_wp_ED047TC2_2_7, epd_wp_ED047TC2_2_8,
+    epd_wp_ED047TC2_2_9, epd_wp_ED047TC2_2_10, epd_wp_ED047TC2_2_11;
+
 static void test_metalio_default_set_has_expected_modes(void) {
     squid_metalio_waveforms_init();
     const squid_waveform_t* waveform = squid_waveform_metalio();
@@ -44,6 +48,25 @@ static void test_temperature_picks_containing_range_else_nearest(void) {
         const squid_waveform_phases_t* phases =
             squid_waveform_find_phases(waveform, SQUID_MODE_GC16, cases[case_index].temperature_celsius);
         CHECK(phases == (const squid_waveform_phases_t*)&synthetic.phases[cases[case_index].expected_range]);
+    }
+}
+
+/* epdiy's ED047TC2 tables are numbered by temperature range, 5 (15-18 °C) to
+ * 11 (33-38 °C): each temperature must get the table made for it. */
+static void test_ed047tc2_tables_match_their_temperatures(void) {
+    const squid_waveform_t* waveform = squid_waveform_epdiy_ED047TC2();
+    const struct {
+        int temperature_celsius;
+        const EpdWaveformPhases* expected;
+    } cases[] = {
+        {0, &epd_wp_ED047TC2_2_5},   {15, &epd_wp_ED047TC2_2_5},  {17, &epd_wp_ED047TC2_2_5},
+        {18, &epd_wp_ED047TC2_2_6},  {23, &epd_wp_ED047TC2_2_7},  {25, &epd_wp_ED047TC2_2_8},
+        {27, &epd_wp_ED047TC2_2_9},  {32, &epd_wp_ED047TC2_2_10}, {33, &epd_wp_ED047TC2_2_11},
+        {38, &epd_wp_ED047TC2_2_11}, {50, &epd_wp_ED047TC2_2_11},
+    };
+    for (size_t case_index = 0; case_index < sizeof(cases) / sizeof(cases[0]); case_index++) {
+        CHECK(squid_waveform_find_phases(waveform, SQUID_MODE_GC16, cases[case_index].temperature_celsius) ==
+              cases[case_index].expected);
     }
 }
 
@@ -125,6 +148,7 @@ int main(void) {
     RUN_TEST(test_metalio_default_set_has_expected_modes);
     RUN_TEST(test_metalio_variants_are_present);
     RUN_TEST(test_temperature_picks_containing_range_else_nearest);
+    RUN_TEST(test_ed047tc2_tables_match_their_temperatures);
     RUN_TEST(test_mode_flags_in_upper_bits_are_ignored);
     RUN_TEST(test_drive_code_reads_what_was_written);
     RUN_TEST(test_phases_drive_alike_respects_transition_set);
