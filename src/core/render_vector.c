@@ -24,7 +24,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
-#include "squid/squid_pixels.h"
+#include "kernels.h"
 
 #if defined(__riscv_xespv) || defined(SQUID_USE_PIE_MODEL)
 #if !defined(__riscv_xespv)

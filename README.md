@@ -24,7 +24,7 @@ calibration.
 | Path | What |
 |---|---|
 | `include/squid/` | public headers |
-| `src/core/` | portable core: waveform access, row kernels, frame planner, update engine, timing model, panel presets |
+| `src/core/` | portable core: waveform access, row kernels, frame planner, update engine, timing model, panel presets; its headers (`kernels.h`, `plan.h`) are internal |
 | `src/esp/` | ESP-IDF side: scan backend, power chip, DMA row copier, board files |
 | `src/waveforms/` | access to the vendored waveform tables |
 | `src/sim/` | host-only simulator, PNG and VCD writers |

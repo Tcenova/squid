@@ -83,6 +83,9 @@ list(TRANSFORM SQUID_CORE_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/"
      OUTPUT_VARIABLE SQUID_CORE_SOURCES_ABSOLUTE)
 list(TRANSFORM SQUID_PUBLIC_INCLUDE_DIRS PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/"
      OUTPUT_VARIABLE SQUID_PUBLIC_INCLUDE_DIRS_ABSOLUTE)
+# Internal headers (kernels.h, plan.h), for the tests, benchmarks and tools
+# that use the kernels and the planner directly. Not for applications.
+set(SQUID_INTERNAL_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/core")
 set(SQUID_SIM_SOURCES src/sim/panel_sim.c src/sim/png.c src/sim/vcd.c)
 list(TRANSFORM SQUID_SIM_SOURCES PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/"
      OUTPUT_VARIABLE SQUID_SIM_SOURCES_ABSOLUTE)
@@ -105,4 +108,5 @@ target_link_libraries(waveform_report PRIVATE squid squid_waveforms)
 #   ./build/doc_data docs/figures/figure_data.json && python3 tools/doc_figures.py
 add_executable(doc_data tools/doc_data.c)
 target_link_libraries(doc_data PRIVATE squid squid_waveforms)
+target_include_directories(doc_data PRIVATE ${SQUID_INTERNAL_INCLUDE_DIR})
 target_compile_options(doc_data PRIVATE ${SQUID_STRICT_WARNINGS})

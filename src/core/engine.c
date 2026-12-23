@@ -4,7 +4,7 @@
  * One update runs in three passes:
  *   analyze_rows()     per row: the span of 8-pixel groups that need driving
  *                      and the set of transitions in it
- *   plan_frames()      merge phases into runs (squid_plan.h)
+ *   plan_frames()      merge phases into runs (plan.h)
  *   render_and_scan()  render each run's frame once, hand it to the sink
  * and finally the glass state is updated to the target inside the area.
  *
@@ -29,7 +29,8 @@
 #endif
 
 #include "boards/common/display/epdiy/epd_internals.h"
-#include "squid/squid_pixels.h"
+#include "kernels.h"
+#include "plan.h"
 
 /* Bytes of 4-bit image and of drive codes per 8-pixel group. */
 #define GROUP_IMAGE_BYTES (SQUID_RENDER_PIXEL_GROUP / 2)

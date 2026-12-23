@@ -4,7 +4,8 @@
  * Turns "show this 4-bit image" into a sequence of scanned frames:
  *   1. compare the target image with the glass state, find the rows that need
  *      driving and the set of transitions present
- *   2. plan the frames (see squid_plan.h)
+ *   2. plan the frames: consecutive phases that drive the present transitions
+ *      alike become one frame, scanned several times
  *   3. render each planned frame once and hand it to a frame sink, together
  *      with how many times to scan it
  *
@@ -19,7 +20,6 @@
 
 #include <stddef.h>
 
-#include "squid_plan.h"
 #include "squid_types.h"
 #include "squid_waveform.h"
 

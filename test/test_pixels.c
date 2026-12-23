@@ -10,6 +10,7 @@
  */
 #include <string.h>
 
+#include "kernels.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_metalio_waveforms.h"
 #include "test_framework.h"

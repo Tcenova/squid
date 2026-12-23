@@ -1,5 +1,5 @@
 /** @file
- * squid: frame planner.
+ * squid: frame planner. Internal to the library (not a public header).
  *
  * A waveform with N phases normally means N rendered frames. Often several
  * consecutive phases drive the transitions actually present in an update the
@@ -15,8 +15,8 @@
  */
 #pragma once
 
-#include "squid_types.h"
-#include "squid_waveform.h"
+#include "squid/squid_types.h"
+#include "squid/squid_waveform.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "squid/squid_engine.h"
+#include "kernels.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_sim.h"
 #include "squid/squid_metalio_waveforms.h"

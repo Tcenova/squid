@@ -47,7 +47,7 @@ enum {
 
 /**
  * Transition index: one byte naming a pixel's (target level, current level)
- * pair. It is the index into a phase lookup table (see squid_pixels.h).
+ * pair. It is the index into a phase lookup table (src/core/kernels.h).
  */
 static inline uint8_t squid_transition_index(uint8_t target_level, uint8_t current_level) {
     return (uint8_t)(((target_level & 0x0F) << 4) | (current_level & 0x0F));

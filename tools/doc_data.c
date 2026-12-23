@@ -20,6 +20,7 @@
 #include <string.h>
 
 #include "squid/squid_engine.h"
+#include "kernels.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_timing.h"
 #include "squid/squid_types.h"

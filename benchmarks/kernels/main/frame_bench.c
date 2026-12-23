@@ -25,6 +25,7 @@
 #include "freertos/task.h"
 #include "squid/squid_dma_copier.h"
 #include "squid/squid_engine.h"
+#include "kernels.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_metalio_waveforms.h"
 #include "sdkconfig.h"

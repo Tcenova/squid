@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "esp_cpu.h"
+#include "kernels.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_metalio_waveforms.h"
 #include "sdkconfig.h"

@@ -1,9 +1,10 @@
 /*
  * squid: row-level pixel kernels, portable reference versions.
- * See squid_pixels.h for the contracts. Keep these simple and obviously
+ * See kernels.h for the contracts. Keep these simple and obviously
  * correct: they are what faster versions are tested against.
  * SPDX-License-Identifier: MIT
  */
+#include "kernels.h"
 #include "squid/squid_pixels.h"
 
 bool squid_build_transition_row(const uint8_t* target_row, const uint8_t* glass_row,
