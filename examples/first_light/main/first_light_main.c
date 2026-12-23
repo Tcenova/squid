@@ -2,18 +2,21 @@
  * First panel-powered test on the Metalio E-Ink4-Plus.
  *
  * Waits for the byte 'g' on the USB console, then:
- *   1. powers the panel (vendor sequence; the board cuts power after 10 s)
- *   2. GC16 update to all white, driving every pixel (the glass content is
- *      unknown, so it is assumed black: every pixel is driven toward white)
+ *   1. powers the panel and measures its VCOM (about 7 s; see
+ *      run_vcom_calibration), then switches the power off again. If that
+ *      fails nothing is drawn: a wrong VCOM leaves a DC voltage on the panel.
+ *      Building with FIRST_LIGHT_VCOM_MILLIVOLTS set to the panel's own value
+ *      (often printed on its label) skips this step.
+ *   2. powers the panel (the board cuts power after 10 s) and runs a GC16
+ *      update to all white, driving every pixel (the glass content is unknown,
+ *      so it is assumed black: every pixel is driven toward white)
  *   3. GC16 update to an alignment pattern (see paint_pattern)
  *   4. disables the outputs and powers down
  * On any error it powers down at once. The picture stays on the glass with
  * the power off.
  *
- * FIRST_LIGHT_TEST 2 instead measures VCOM: power on, then a drift test
- * from several start levels while scanning null (all-hold) frames (see
- * run_vcom_measurements), then power off. The
- * glass is not changed. At boot every mode prints the two temperature
+ * FIRST_LIGHT_TEST 2 stops after the VCOM measurement. The glass is not
+ * redrawn. At boot every mode prints the two temperature
  * sources the board has: the ESP32-S31's on-chip sensor and the power chip's
  * thermistor input.
  *
@@ -28,13 +31,13 @@
 #define FIRST_LIGHT_TEST 0
 #endif
 
-/* VCOM magnitude to drive in the picture tests, in mV. */
+/* The panel's VCOM magnitude in mV, if you know it. 0: measure it first. */
 #ifndef FIRST_LIGHT_VCOM_MILLIVOLTS
-#define FIRST_LIGHT_VCOM_MILLIVOLTS 2020
+#define FIRST_LIGHT_VCOM_MILLIVOLTS 0
+#endif
 
 /* Frame buffers the engine rotates through while the scan streams frames. */
 #define FIRST_LIGHT_FRAME_BUFFERS 3
-#endif
 
 #include "driver/gpio.h"
 #include "driver/temperature_sensor.h"
@@ -225,7 +228,7 @@ static void print_temperatures(void) {
            probe_result, thermistor_celsius);
 }
 
-/* ---- VCOM measurement (FIRST_LIGHT_TEST 2) ---- */
+/* ---- VCOM measurement ---- */
 
 typedef struct {
     squid_scan_t* scan;
@@ -240,13 +243,19 @@ static squid_err_t scan_null_frames(void* context, int frame_count) {
 /*
  * VCOM calibration (squid_metalio_plus_calibrate_vcom, default settings): drift
  * tests from three start levels and a line fit through them. The board logs
- * each point and the estimate.
+ * each point and the estimate. The panel must be powered; it is off afterwards.
+ * On success the estimate is what the board drives from the next power-up.
  */
-static squid_err_t run_vcom_measurements(squid_scan_t* scan) {
+static squid_err_t run_vcom_calibration(squid_scan_t* scan) {
     size_t row_bytes = (size_t)panel->width / 4;
     uint8_t* hold_row = heap_caps_aligned_calloc(16, 1, row_bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA);
     const uint8_t** hold_rows = heap_caps_malloc(sizeof(uint8_t*) * panel->height, MALLOC_CAP_INTERNAL);
-    if (!hold_row || !hold_rows) return SQUID_ERR_NO_MEM;
+    if (!hold_row || !hold_rows) {
+        power_off_now();
+        heap_caps_free(hold_rows);
+        heap_caps_free(hold_row);
+        return SQUID_ERR_NO_MEM;
+    }
     for (int row = 0; row < panel->height; row++) hold_rows[row] = hold_row; /* SQUID_DRIVE_HOLD = 0 */
     null_frame_scanner_t scanner = {.scan = scan, .hold_rows = hold_rows};
 
@@ -263,6 +272,9 @@ static squid_err_t run_vcom_measurements(squid_scan_t* scan) {
            calibration.estimate.max_residual_millivolts, (unsigned long)(calibration.duration_us / 1000));
     heap_caps_free(hold_rows);
     heap_caps_free(hold_row);
+    if (result == SQUID_OK) {
+        result = squid_metalio_plus_set_vcom_millivolts(board, calibration.estimate.estimate_millivolts);
+    }
     return result;
 }
 
@@ -360,8 +372,7 @@ static squid_err_t run_update(squid_engine_t* engine, squid_scan_t* scan, const 
 }
 
 void app_main(void) {
-    /* VCOM from the kick-back drift test (FIRST_LIGHT_TEST 2): about
-     * -2.02 V on this panel; the board default is -1.20 V. */
+    /* 0 selects the board default, which is only driven until the measurement. */
     squid_metalio_plus_config_t board_config = {.vcom_millivolts = FIRST_LIGHT_VCOM_MILLIVOLTS};
     if (squid_metalio_plus_create(&board_config, &board) != SQUID_OK) {
         printf("board creation failed\n");
@@ -414,24 +425,33 @@ void app_main(void) {
     wait_for_go();
 
     int64_t power_start = esp_timer_get_time();
-    squid_err_t result = power.power_on(power.context);
-    printf("power on: result %d after %.1f ms\n", result, (esp_timer_get_time() - power_start) / 1000.0);
-    take_status_snapshot("after power on", 0);
-    if (result == SQUID_OK) {
-        power.set_output_enable(power.context, true);
-        take_status_snapshot("outputs enabled", 0);
-        if (FIRST_LIGHT_TEST == 2) {
-            result = run_vcom_measurements(scan);
-        } else {
+    squid_err_t result = SQUID_OK;
+    if (FIRST_LIGHT_TEST == 2 || FIRST_LIGHT_VCOM_MILLIVOLTS == 0) {
+        result = power.power_on(power.context);
+        take_status_snapshot("power on (VCOM)", 0);
+        if (result == SQUID_OK) {
+            power.set_output_enable(power.context, true);
+            result = run_vcom_calibration(scan);
+        }
+        if (result != SQUID_OK) {
+            printf("VCOM not measured (result %d): nothing is drawn\n", result);
+        }
+    }
+    if (FIRST_LIGHT_TEST != 2 && result == SQUID_OK) {
+        power_start = esp_timer_get_time();
+        result = power.power_on(power.context);
+        printf("power on: result %d after %.1f ms\n", result, (esp_timer_get_time() - power_start) / 1000.0);
+        take_status_snapshot("after power on", 0);
+        if (result == SQUID_OK) {
+            power.set_output_enable(power.context, true);
+            take_status_snapshot("outputs enabled", 0);
             result = run_update(engine, scan, white, "clear to white");
         }
-        if (FIRST_LIGHT_TEST == 2) {
-            /* nothing more: the glass is unchanged */
-        } else if (FIRST_LIGHT_TEST == 0) {
-            if (result == SQUID_OK) result = run_update(engine, scan, pattern, "alignment pattern");
-        } else {
+        if (result == SQUID_OK && FIRST_LIGHT_TEST == 0) {
+            result = run_update(engine, scan, pattern, "alignment pattern");
+        } else if (result == SQUID_OK) {
             paint_top_rows_black(pattern);
-            if (result == SQUID_OK) result = run_update(engine, scan, pattern, "image 1: top rows black");
+            result = run_update(engine, scan, pattern, "image 1: top rows black");
         }
     }
     power.power_off(power.context);

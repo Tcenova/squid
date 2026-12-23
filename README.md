@@ -30,7 +30,7 @@ calibration.
 | `third_party/metalio_waveforms/` | Metalio's own waveform additions (`my_waveform*`) and mindreset's gray8 tables, copied verbatim; MIT (Metalio) and Apache-2.0 (gray8), see `PROVENANCE.md` |
 | `test/` | host unit tests (`ctest`) |
 | `examples/host_sim/` | simulates GC16 and DU updates on the Metalio panel, writes PNGs and a VCD |
-| `examples/first_light/` | ESP32-S31, Metalio E-Ink4-Plus: first panel-powered run: clear to white, an alignment pattern (or a VCOM calibration run) |
+| `examples/first_light/` | ESP32-S31, Metalio E-Ink4-Plus: first panel-powered run: measure VCOM, clear to white, draw an alignment pattern |
 | `examples/scan_bringup/` | ESP32-S31, Metalio E-Ink4-Plus: scan backend checks with the panel power off |
 | `benchmarks/host_render/` | render cost on the host (ratios between versions, not target numbers) |
 | `benchmarks/kernels/` | on-target check and timing of the row kernels (ESP32-S31) |
@@ -91,7 +91,7 @@ static squid_engine_t* engine;
 void display_setup(void) {
     /* Board: switches the power chip off at once and arms a power-on time limit.
      * VCOM is per panel: measure it (squid_metalio_plus_calibrate_vcom) and store it. */
-    squid_metalio_plus_config_t board_config = {.vcom_millivolts = 2020};
+    squid_metalio_plus_config_t board_config = {.vcom_millivolts = stored_vcom_millivolts};
     squid_metalio_plus_t* board;
     squid_metalio_plus_create(&board_config, &board);
     power = squid_metalio_plus_board_ops(board);

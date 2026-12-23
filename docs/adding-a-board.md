@@ -108,15 +108,16 @@ Go to the next step only when the one before it passes.
    (standby only), that the scan sends exactly the expected lines and frames,
    and that CKV pulses once per line in the right place. Check the signals
    with a logic analyser too, against the panel datasheet's timing figures.
-3. **First picture:** adapt `examples/first_light`. It clears to white and
+3. **VCOM:** adapt `examples/first_light`, set `FIRST_LIGHT_TEST` to 2 at the
+   top of its main file and build it. It measures the panel's VCOM and draws
+   nothing. VCOM is different for every panel, so a product should measure
+   and store it (or store the value printed on the panel's label).
+4. **First picture:** set `FIRST_LIGHT_TEST` back to 0. The example measures
+   VCOM, then clears to white and
    draws an alignment pattern: a border on all four sides, a large square at
    row 0 and column 0, a small one at the far corner, a 16-step grey ramp and
    a checkerboard. A cut border means a row or column offset. Check the
    packing as described above.
-4. **VCOM:** set `#define FIRST_LIGHT_TEST 2` at the top of
-   `examples/first_light/main/first_light_main.c` and build it. It
-   measures the panel's VCOM. Put the value in the board config (VCOM is
-   different for every panel, so a product should measure and store it).
 
 Until a board has passed these steps on real hardware, mark it untested in
 the README's hardware table.
