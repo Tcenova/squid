@@ -321,7 +321,7 @@ static void test_power_on_then_off(void) {
     CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_set_vcom_millivolts(power, 2050));
     CHECK_EQUAL_INT(2050, vcom_register_millivolts());
 
-    ops.power_off(ops.context);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
     CHECK(!fake.rails_up && !fake.wakeup && !fake.outputs_enabled);
     CHECK_EQUAL_INT(0, fake.rails_dropped_enabled);
     CHECK(fake.shortest_disable_to_drop_us >= 12);
@@ -372,7 +372,7 @@ static void test_power_off_falls_back_to_the_standby_bit(void) {
     squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
     ops.power_on(ops.context);
     fake.lines_fail = true;
-    ops.power_off(ops.context);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
     CHECK(!fake.rails_up && !squid_tps65185_power_is_powered(power));
     fake.lines_fail = false;
     squid_tps65185_power_destroy(power);
@@ -383,7 +383,7 @@ static void test_power_off_that_fails_is_retried(void) {
     squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
     ops.power_on(ops.context);
     fake.lines_fail = fake.registers_fail = true;
-    ops.power_off(ops.context);
+    CHECK_EQUAL_INT(SQUID_ERR_IO, ops.power_off(ops.context));
     CHECK(fake.rails_up && squid_tps65185_power_is_powered(power)); /* and it says so */
     advance_time_us(1000000);
     CHECK(fake.rails_up);
@@ -462,12 +462,12 @@ static void test_expander_is_written_again_after_a_failure(void) {
     squid_board_ops_t ops = squid_metalio_plus_board_ops(board);
     CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
     CHECK(fake.rails_up);
-    ops.power_off(ops.context);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
     CHECK(!fake.rails_up && !fake.wakeup);
     CHECK_EQUAL_INT(0, fake.slept_while_powering);
 
     fake_expander.output_writes = 0;
-    ops.power_off(ops.context);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
     CHECK_EQUAL_INT(2, fake_expander.output_writes); /* standby, sleep */
     fake_expander.output_writes = 0;
     squid_tps65185_power_set_vcom_millivolts(squid_metalio_plus_power(board), 1200);
@@ -481,7 +481,7 @@ static void test_expander_is_written_again_after_a_failure(void) {
     CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context)); /* a later attempt succeeds */
     CHECK_EQUAL_INT(2, fake.power_ups);
     CHECK_EQUAL_INT(0, fake.slept_while_powering);
-    ops.power_off(ops.context);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
     CHECK(!fake.rails_up && !fake.wakeup);
     squid_metalio_plus_destroy(board);
     CHECK(stub_timers == NULL);

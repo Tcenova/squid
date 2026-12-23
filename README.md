@@ -17,7 +17,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (ED047TC2-class panel, TPS65185 power chip). |
-| ESP32-S3 | **Not supported yet.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1), but the scan backend is ESP32-S31 only: on other targets it is a stub that returns `SQUID_ERR_ARG`. The vector kernels are S31 instructions too, so the S3 uses the plain C kernels. Nothing has run on an S3, and there is no S3 board file. |
+| ESP32-S3 | **Not supported yet.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1), but the scan backend is ESP32-S31 only: on other targets it is a stub that returns `SQUID_ERR_UNSUPPORTED`. The vector kernels are S31 instructions too, so the S3 uses the plain C kernels. Nothing has run on an S3, and there is no S3 board file. |
 
 ## Layout
 
@@ -156,8 +156,8 @@ squid_err_t display_show(const uint8_t* image, int mode, unsigned flags) {
     if (result == SQUID_OK) result = power.check_power(power.context);
 
     power.set_output_enable(power.context, false);
-    power.power_off(power.context);
-    return result;
+    squid_err_t off_result = power.power_off(power.context); /* an error: the rails may still be up */
+    return result == SQUID_OK ? off_result : result;
 }
 ```
 

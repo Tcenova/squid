@@ -35,6 +35,8 @@ typedef enum {
     SQUID_ERR_STATE,     /**< not allowed now (for example: the panel is not powered) */
     SQUID_ERR_MEASUREMENT, /**< a measurement finished but its result is not plausible */
     SQUID_ERR_POWER,     /**< panel power is off or faulted (the board has switched it off) */
+    SQUID_ERR_UNSUPPORTED, /**< this build has no such feature (for example: the scan backend on
+                                a chip it is not written for) */
 } squid_err_t;
 
 /** A rectangle in panel pixels. The right and bottom edges are exclusive. */

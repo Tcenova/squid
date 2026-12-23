@@ -7,8 +7,8 @@ what it does there, and why. [How squid works](architecture.md) explains the
 update flow around them.
 
 The scan backend (`src/esp/scan_lcd.c`) exists for the **ESP32-S31 only**.
-On other targets it compiles to a stub that returns `SQUID_ERR_ARG`, and the
-portable core uses its plain C kernels.
+On other targets it compiles to a stub that returns
+`SQUID_ERR_UNSUPPORTED`, and the portable core uses its plain C kernels.
 
 | Peripheral | Used for | CPU work | Code |
 |---|---|---|---|

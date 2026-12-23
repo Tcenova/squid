@@ -80,14 +80,6 @@ typedef struct {
     squid_scan_pins_t pins;            /**< where the panel signals are wired */
 
     /**
-     * How long after XLE starts CKV falls. 0 selects as soon as the timer,
-     * restarted by XLE, can (~60 ns). CKV then stays low for the panel's
-     * gate_clock_low_ns, which must outlast XLE: a gate line is on while CKV
-     * is high, so the sources may only switch while it is low.
-     */
-    uint32_t gate_clock_fall_delay_ns;
-
-    /**
      * How far into each line XLE starts, in pixel clocks (LCD_CAM's HSYNC
      * position). SPV (VSYNC) changes at the line start, so this keeps its
      * edges clear of CKV's low pulse around XLE, as the panel's SPV setup and
@@ -138,7 +130,7 @@ typedef struct squid_scan squid_scan_t;
 /**
  * Claims LCD_CAM, one GDMA channel and one MCPWM timer/operator/generator
  * (group 0), and routes the pins. Returns SQUID_ERR_TIMING when the panel
- * timing cannot be met, SQUID_ERR_ARG on an unsupported target.
+ * timing cannot be met, SQUID_ERR_UNSUPPORTED on a chip without this backend.
  */
 squid_err_t squid_scan_create(const squid_scan_config_t* config, squid_scan_t** scan_out);
 /** Stops the scan and releases the peripherals. NULL is allowed. */

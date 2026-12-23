@@ -542,13 +542,9 @@ static squid_err_t start_lcd_clocks(squid_scan_t* scan) {
  */
 static squid_err_t place_latch_in_line(squid_scan_t* scan) {
     const squid_scan_timing_t* timing = &scan->timing;
-    /* The timer restarts a few ticks after XLE rises; the fall can come no
-     * earlier than one tick after that. */
-    uint32_t fall_delay_ticks =
-        nanoseconds_to_ticks(scan->config.gate_clock_fall_delay_ns, GATE_CLOCK_TIMER_RESOLUTION_HZ);
-    uint32_t fall_ticks = fall_delay_ticks > GATE_CLOCK_SYNC_LATENCY_TICKS
-                              ? fall_delay_ticks - GATE_CLOCK_SYNC_LATENCY_TICKS
-                              : 1u;
+    /* CKV falls as soon as it can (a gate line is on while CKV is high, and
+     * XLE switches the sources): one tick after the timer's restart. */
+    uint32_t fall_ticks = 1u;
     uint32_t low_ticks = nanoseconds_to_ticks(timing->gate_clock_low_ns, GATE_CLOCK_TIMER_RESOLUTION_HZ);
     scan->gate_clock_fall_ticks = fall_ticks;
     scan->gate_clock_rise_ticks = fall_ticks + low_ticks;
@@ -1342,7 +1338,7 @@ void squid_scan_get_stats(const squid_scan_t* scan, squid_scan_stats_t* stats_ou
 squid_err_t squid_scan_create(const squid_scan_config_t* config, squid_scan_t** scan_out) {
     (void)config;
     if (scan_out) *scan_out = NULL;
-    return SQUID_ERR_ARG;
+    return SQUID_ERR_UNSUPPORTED;
 }
 
 void squid_scan_destroy(squid_scan_t* scan) { (void)scan; }
@@ -1358,7 +1354,7 @@ squid_err_t squid_scan_frame(squid_scan_t* scan, const uint8_t* const* rows, int
     (void)rows;
     (void)row_count;
     (void)repeat_count;
-    return SQUID_ERR_ARG;
+    return SQUID_ERR_UNSUPPORTED;
 }
 
 squid_err_t squid_scan_queue_frame(squid_scan_t* scan, const uint8_t* const* rows, int row_count,
@@ -1369,12 +1365,12 @@ squid_err_t squid_scan_queue_frame(squid_scan_t* scan, const uint8_t* const* row
 squid_err_t squid_scan_wait_until_pending(squid_scan_t* scan, int pending_calls_allowed) {
     (void)scan;
     (void)pending_calls_allowed;
-    return SQUID_ERR_ARG;
+    return SQUID_ERR_UNSUPPORTED;
 }
 
 squid_err_t squid_scan_finish(squid_scan_t* scan) {
     (void)scan;
-    return SQUID_ERR_ARG;
+    return SQUID_ERR_UNSUPPORTED;
 }
 
 /* Sink for targets without this backend; squid_scan_frame reports the error. */

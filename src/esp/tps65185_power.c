@@ -124,11 +124,12 @@ static squid_err_t power_off_locked(squid_tps65185_power_t* power) {
 }
 
 /* squid_board_ops_t.power_off. */
-static void power_off(void* context) {
+static squid_err_t power_off(void* context) {
     squid_tps65185_power_t* power = context;
     xSemaphoreTake(power->power_lock, portMAX_DELAY);
-    power_off_locked(power);
+    squid_err_t result = power_off_locked(power);
     xSemaphoreGive(power->power_lock);
+    return result;
 }
 
 /* Polls the chip's PWR_GOOD line until it is high. */

@@ -51,7 +51,7 @@ A `squid_board_ops_t` (`include/squid/squid_board.h`):
 | Operation | Must |
 |---|---|
 | `power_on` | bring up the rails and VCOM in the power chip's order, wait until every rail reports good, and leave the outputs disabled. If it fails, leave the panel unpowered. |
-| `power_off` | disable the outputs first, then drop VCOM and the rails. Always safe to call, also when already off. |
+| `power_off` | disable the outputs first, then drop VCOM and the rails. Always safe to call, also when already off. Return an error if the rails may still be up. |
 | `set_output_enable` | drive the source drivers' output enable (XOE) and the gate drivers' MODE. |
 | `check_power` | return `SQUID_ERR_POWER` if the panel is off or the power chip has reported a fault since the last check, powering off in that case. May be NULL if the board cannot tell. |
 

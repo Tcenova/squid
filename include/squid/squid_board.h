@@ -33,8 +33,11 @@ typedef struct {
     /** Brings up the panel rails and VCOM. Leaves the outputs disabled. */
     squid_err_t (*power_on)(void* context);
 
-    /** Disables the outputs, then drops VCOM and the rails. Always safe to call. */
-    void (*power_off)(void* context);
+    /** Disables the outputs, then drops VCOM and the rails. Always safe to
+     * call. An error means the rails may still be up: call it again, or cut
+     * the supply another way (a board may also keep trying by itself; see
+     * squid_tps65185_power_is_powered). */
+    squid_err_t (*power_off)(void* context);
 
     /** XOE and MODE together. */
     void (*set_output_enable)(void* context, bool enabled);
