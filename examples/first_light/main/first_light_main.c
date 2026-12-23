@@ -88,6 +88,19 @@ static void take_status_snapshot(const char* label, int frames_so_far) {
     snapshot->mode_level = gpio_get_level(SQUID_METALIO_PLUS_GPIO_MODE);
 }
 
+/* True when the power chip reported a fault in a snapshot taken from `first_snapshot` on. */
+static bool snapshots_show_fault(int first_snapshot) {
+    for (int index = first_snapshot; index < status_snapshot_count; index++) {
+        const status_snapshot_t* snapshot = &status_snapshots[index];
+        if (snapshot->read_result != SQUID_OK || !snapshot->status.power_good_pin ||
+            (snapshot->status.interrupt_1 & SQUID_TPS65185_INTERRUPT_1_FAULTS) ||
+            (snapshot->status.interrupt_2 & SQUID_TPS65185_INTERRUPT_2_FAULTS)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /* Printed after power off, so the printing does not stretch the update. */
 static void print_status_snapshots(void) {
     printf("\npower status (INT1/INT2 show the events since the previous line; PG 0xFA = all rails good):\n");
@@ -358,8 +371,9 @@ static squid_err_t run_update(squid_engine_t* engine, squid_scan_t* scan, const 
         .temperature_celsius = 25,
         .flags = SQUID_UPDATE_DRIVE_ALL_PIXELS,
     };
-    squid_update_stats_t stats;
+    squid_update_stats_t stats = {0};
     squid_scan_stats_t scan_stats;
+    int first_snapshot = status_snapshot_count;
     squid_scan_get_stats(scan, &scan_stats);
     uint32_t filler_frames_before = scan_stats.late_frames;
     int64_t start = esp_timer_get_time();
@@ -372,6 +386,12 @@ static squid_err_t run_update(squid_engine_t* engine, squid_scan_t* scan, const 
            (unsigned)scan_stats.last_stream_shortest_frame_us,
            (unsigned)scan_stats.last_stream_average_frame_us,
            (unsigned)scan_stats.last_stream_longest_frame_us);
+    /* A power fault means the panel was driven wrongly. check_power is all an
+     * application needs; here the snapshots have read the chip's fault bits
+     * already, which clears them, so look at those too. */
+    if (result == SQUID_OK) result = power.check_power(power.context);
+    if (result == SQUID_OK && snapshots_show_fault(first_snapshot)) result = SQUID_ERR_POWER;
+    if (result == SQUID_ERR_POWER) printf("%s: panel power fault during the update\n", label);
     return result;
 }
 

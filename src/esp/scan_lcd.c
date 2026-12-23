@@ -473,8 +473,10 @@ static void route_output_signal(int gpio_number, int signal_index) {
  * pixel clock actually achieved.
  */
 static squid_err_t start_lcd_clocks(squid_scan_t* scan) {
+    bool already_in_use = false;
     PERIPH_RCC_ACQUIRE_ATOMIC(soc_lcd_rgb_signals[LCD_PANEL_ID].module, reference_count) {
-        if (reference_count == 0) {
+        already_in_use = reference_count != 0;
+        if (!already_in_use) {
             lcd_ll_enable_bus_clock(LCD_PANEL_ID, true);
             lcd_ll_reset_register(LCD_PANEL_ID);
             lcd_ll_select_core_clk_src(LCD_PANEL_ID, LCD_CORE_CLK_SRC_DEFAULT);
@@ -482,6 +484,11 @@ static squid_err_t start_lcd_clocks(squid_scan_t* scan) {
         }
     }
     scan->lcd_bus_clock_acquired = true;
+    if (already_in_use) {
+        /* Before touching a register: they belong to the other user. */
+        ESP_LOGE(TAG, "LCD_CAM is already in use (another scan, esp_lcd or a camera driver)");
+        return SQUID_ERR_STATE;
+    }
     lcd_hal_init(&scan->lcd, LCD_PANEL_ID);
 
     RETURN_ON_ESP_ERROR(esp_clk_tree_enable_src((soc_module_clk_t)LCD_CORE_CLK_SRC_DEFAULT, true),

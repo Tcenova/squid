@@ -130,7 +130,9 @@ typedef struct squid_scan squid_scan_t;
 /**
  * Claims LCD_CAM, one GDMA channel and one MCPWM timer/operator/generator
  * (group 0), and routes the pins. Returns SQUID_ERR_TIMING when the panel
- * timing cannot be met, SQUID_ERR_UNSUPPORTED on a chip without this backend.
+ * timing cannot be met, SQUID_ERR_UNSUPPORTED on a chip without this backend,
+ * SQUID_ERR_STATE when LCD_CAM is already in use (a second scan, esp_lcd, or a
+ * camera driver: the camera half shares the block).
  */
 squid_err_t squid_scan_create(const squid_scan_config_t* config, squid_scan_t** scan_out);
 /** Stops the scan and releases the peripherals. NULL is allowed. */

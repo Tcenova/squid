@@ -213,6 +213,8 @@ squid_err_t squid_metalio_plus_create(const squid_metalio_plus_config_t* config,
     board->config = *config;
     if (!board->config.vcom_millivolts) {
         board->config.vcom_millivolts = SQUID_METALIO_PLUS_DEFAULT_VCOM_MILLIVOLTS;
+        ESP_LOGW(TAG, "no VCOM given: using %d mV. VCOM differs per panel: calibrate it and store the result",
+                 board->config.vcom_millivolts);
     }
 
     /* Outputs disabled before anything else. */
