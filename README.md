@@ -224,6 +224,20 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 The planned path is tested to give a pixel-identical simulated result to
 rendering every phase.
 
+## License
+
+squid's own code is **MIT** (`LICENSE`). It compiles in waveform data from
+other projects, each with its license and origin next to it:
+
+| Folder | License |
+|---|---|
+| `third_party/metalio_waveforms/` | MIT; the gray8 tables Apache-2.0 |
+| `third_party/epdiy_waveforms/` | LGPL-3.0 |
+| `third_party/epdiy_types/` | LGPL-3.0 (declarations only, no code) |
+
+A program that uses none of epdiy's tables can leave
+`src/waveforms/epdiy_tables.c` out of its build; nothing else needs it.
+
 ## Conventions
 
 - 4-bit images: two pixels per byte, even pixel in the low nibble, 0 = black, 15 = white.
