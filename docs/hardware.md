@@ -92,7 +92,10 @@ Some details matter:
   off, divide by 4). squid sets them itself.
 - **Interrupts.** A frame-end interrupt (VSYNC end) collects frame timing
   statistics and stops the stream cleanly. The same interrupt counts FIFO
-  underruns, which should never happen.
+  underruns, which should never happen. If one does, the panel has received
+  wrong data: the stream still ends with its all-hold frame, and the update
+  returns an error (`SQUID_ERR_SINK` from the engine, `SQUID_ERR_TIMING` from
+  the scan).
 
 ## GDMA and the DMA lists
 

@@ -108,7 +108,7 @@ typedef struct {
     uint32_t scans;            /**< frames queued (squid_scan_queue_frame calls, also via squid_scan_frame) */
     uint32_t streams;          /**< streams ended by squid_scan_finish */
     uint32_t frames_scanned;   /**< frames sent, repeats and filler frames included */
-    uint32_t underruns;        /**< LCD FIFO underruns seen (should stay 0) */
+    uint32_t underruns;        /**< LCD FIFO underruns seen (should stay 0; each fails its stream) */
     uint32_t timeouts;         /**< streams stopped because frames did not finish in time */
     /**
      * All-hold filler frames: the next frame was not queued by the decision
@@ -175,6 +175,13 @@ const squid_scan_timing_t* squid_scan_get_timing(const squid_scan_t* scan);
  * queued calls have not been scanned yet. squid_scan_finish ends the stream:
  * it returns once every queued frame has been scanned and the scan stopped.
  * One task at a time may use these.
+ *
+ * SQUID_ERR_TIMING: frames did not finish in time (the scan was stopped), or
+ * the LCD FIFO ran empty during the stream because row data came too slowly.
+ * After an underrun the panel has received wrong data and shows neither the
+ * old image nor the new one. squid_scan_wait_until_pending and
+ * squid_scan_finish report it; squid_scan_queue_frame still accepts frames, so
+ * a last all-hold frame can go out, and squid_scan_finish still ends the stream.
  */
 squid_err_t squid_scan_queue_frame(squid_scan_t* scan, const uint8_t* const* rows, int row_count,
                                int repeat_count);

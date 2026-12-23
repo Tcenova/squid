@@ -249,7 +249,8 @@ struct squid_scan {
     int64_t last_frame_end_us;
     uint32_t shortest_frame_us;
     uint32_t longest_frame_us;
-    volatile uint32_t underruns;
+    volatile uint32_t underruns;       /* since create, as the counters below */
+    uint32_t underruns_at_stream_start;
     volatile uint32_t late_frames;
     volatile uint32_t missed_decisions;
     volatile uint32_t late_decisions;
@@ -1018,12 +1019,40 @@ static uint32_t pending_calls(const squid_scan_t* scan) {
     return scan->calls_queued - scan->calls_finished;
 }
 
+/*
+ * True when the LCD FIFO ran empty during this stream: the DMA did not get
+ * row data in time (from PSRAM another master kept busy, say). From there on
+ * the panel received wrong data, so the image on the glass is not the one
+ * asked for.
+ */
+static bool stream_has_underrun(const squid_scan_t* scan) {
+    return scan->underruns != scan->underruns_at_stream_start;
+}
+
+/* Adds the stream that just stopped to the statistics. */
+static void record_stream_stats(squid_scan_t* scan) {
+    squid_scan_stats_t* stats = &scan->stats;
+    stats->frames_scanned += scan->stream_frames;
+    stats->underruns = scan->underruns;
+    stats->late_frames = scan->late_frames;
+    stats->missed_decisions = scan->missed_decisions;
+    stats->late_decisions = scan->late_decisions;
+    stats->last_stream_frames = scan->stream_frames;
+    stats->last_stream_shortest_frame_us = scan->stream_frames > 1 ? scan->shortest_frame_us : 0;
+    stats->last_stream_longest_frame_us = scan->longest_frame_us;
+    stats->last_stream_average_frame_us =
+        scan->stream_frames > 1
+            ? (uint32_t)((scan->last_frame_end_us - scan->first_frame_end_us) / (scan->stream_frames - 1))
+            : 0;
+}
+
 /* Stops everything after a timeout; every queued call counts as finished. */
 static void abort_stream(squid_scan_t* scan) {
     stop_scan_hardware(scan);
     scan->stream_running = false;
     scan->calls_finished = scan->calls_queued;
     scan->stats.timeouts++;
+    record_stream_stats(scan);
 }
 
 /*
@@ -1083,6 +1112,7 @@ static void start_stream(squid_scan_t* scan) {
     scan->stream_frames = 0;
     scan->shortest_frame_us = UINT32_MAX;
     scan->longest_frame_us = 0;
+    scan->underruns_at_stream_start = scan->underruns;
     scan->stream_running = true;
     lcd_ll_enable_auto_next_frame(lcd_device, true);
 
@@ -1133,7 +1163,8 @@ squid_err_t squid_scan_wait_until_pending(squid_scan_t* scan, int pending_calls_
         squid_err_t wait_result = wait_for_progress(scan);
         if (wait_result != SQUID_OK) return wait_result;
     }
-    return SQUID_OK;
+    /* Report it now, not only at the end: the caller can stop drawing. */
+    return scan->stream_running && stream_has_underrun(scan) ? SQUID_ERR_TIMING : SQUID_OK;
 }
 
 squid_err_t squid_scan_finish(squid_scan_t* scan) {
@@ -1146,20 +1177,13 @@ squid_err_t squid_scan_finish(squid_scan_t* scan) {
         if (wait_result != SQUID_OK) return wait_result;
     }
     stop_scan_hardware(scan);
-    squid_scan_stats_t* stats = &scan->stats;
-    stats->streams++;
-    stats->frames_scanned += scan->stream_frames;
-    stats->underruns = scan->underruns;
-    stats->late_frames = scan->late_frames;
-    stats->missed_decisions = scan->missed_decisions;
-    stats->late_decisions = scan->late_decisions;
-    stats->last_stream_frames = scan->stream_frames;
-    stats->last_stream_shortest_frame_us = scan->stream_frames > 1 ? scan->shortest_frame_us : 0;
-    stats->last_stream_longest_frame_us = scan->longest_frame_us;
-    stats->last_stream_average_frame_us =
-        scan->stream_frames > 1
-            ? (uint32_t)((scan->last_frame_end_us - scan->first_frame_end_us) / (scan->stream_frames - 1))
-            : 0;
+    scan->stats.streams++;
+    record_stream_stats(scan);
+    if (stream_has_underrun(scan)) {
+        ESP_LOGE(TAG, "%u FIFO underruns in %u frames: row data came too slowly, the panel got wrong data",
+                 (unsigned)(scan->underruns - scan->underruns_at_stream_start), (unsigned)scan->stream_frames);
+        return SQUID_ERR_TIMING;
+    }
     return SQUID_OK;
 }
 
