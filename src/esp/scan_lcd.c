@@ -171,6 +171,8 @@ typedef struct {
     gdma_link_list_handle_t list;
     uintptr_t head;                    /* address of the first item */
     volatile uintptr_t* tail_next_link; /* link field of the last item */
+    uintptr_t decision_item;           /* item carrying the EOF mark: the DMA is at it or
+                                          past it when the decision point runs in time */
     uintptr_t late_from_item;          /* a decision is too late once the DMA has
                                           fetched this item or a later one */
 } frame_list_t;
@@ -311,9 +313,14 @@ static bool IRAM_ATTR on_decision_point(gdma_channel_handle_t channel, gdma_even
      * all-hold list. So a filler frame follows whatever is chosen now; book
      * it so. A call cut short by it resumes after the filler with the frames
      * it has left (the filler is a 0 V frame, as between runs).
+     *
+     * An item before the decision item means the same: the DMA went past the
+     * end and is in the next frame. The address alone would not show that
+     * when the all-hold list follows itself, as it does while fillers play.
      */
     uintptr_t fetched_item = axi_dma_ll_tx_get_prefetched_desc_addr(&AXI_DMA, scan->dma_channel_id);
-    if (fetched_item < scan->playing_list->head || fetched_item >= scan->playing_list->late_from_item) {
+    if (fetched_item < scan->playing_list->decision_item ||
+        fetched_item >= scan->playing_list->late_from_item) {
         scan->late_decisions++;
         scan->late_frames++;
         if (repeats_left) {
@@ -401,8 +408,12 @@ static void IRAM_ATTR lcd_interrupt_handler(void* argument) {
         scan->stream_running = false;
         xSemaphoreGiveFromISR(scan->progress, &higher_priority_task_woken);
     } else {
-        if (scan->decisions == frame_index + 1) {
-            *scan->playing_list->tail_next_link = scan->hold_list.head;
+        /* When the decision was missed, the all-hold list is playing, and its
+         * link is still the one chosen when it last played. */
+        bool decision_missed = scan->decisions < frame_index + 1;
+        const frame_list_t* starting_list = decision_missed ? &scan->hold_list : scan->playing_list;
+        if (scan->decisions <= frame_index + 1) {
+            *starting_list->tail_next_link = scan->hold_list.head;
         }
         if (scan->calls_finished_at_frame_end != scan->calls_finished) {
             scan->calls_finished = scan->calls_finished_at_frame_end;
@@ -624,8 +635,9 @@ static squid_err_t install_lcd_interrupt(squid_scan_t* scan) {
  * item must hold the buffer it was mounted with (one item per mount), and the
  * items must not sit behind a cache.
  */
-static squid_err_t create_frame_list(const gdma_buffer_mount_config_t* mounts, int mount_count,
-                                     frame_list_t* frame_list_out) {
+static squid_err_t create_frame_list(gdma_buffer_mount_config_t* mounts, int mount_count,
+                                     int decision_index, frame_list_t* frame_list_out) {
+    mounts[decision_index].flags.mark_eof = true;
     gdma_link_list_config_t list_config = {
         .item_alignment = DMA_LIST_ITEM_ALIGNMENT,
         .num_items = (size_t)mount_count,
@@ -643,6 +655,7 @@ static squid_err_t create_frame_list(const gdma_buffer_mount_config_t* mounts, i
     uintptr_t tail_item = gdma_link_get_item_addr(frame_list_out->list, -1);
     int late_from_index = mount_count - DECISION_LATE_MARGIN_ITEMS;
     if (late_from_index < 1) late_from_index = 1;
+    frame_list_out->decision_item = gdma_link_get_item_addr(frame_list_out->list, decision_index);
     frame_list_out->late_from_item = gdma_link_get_item_addr(frame_list_out->list, late_from_index);
     frame_list_out->tail_next_link = (volatile uintptr_t*)(tail_item + DMA_ITEM_NEXT_LINK_OFFSET);
     bool laid_out_as_expected = *frame_list_out->tail_next_link == frame_list_out->head &&
@@ -729,12 +742,12 @@ static squid_err_t create_dma(squid_scan_t* scan) {
         line_mounts[line].buffer_alignment = ROW_ADDRESS_ALIGNMENT;
         line_mounts[line].length = scan->row_bytes;
     }
-    line_mounts[scan->decision_line].flags.mark_eof = true;
     /* Mounted looping to its own head; the stream rewrites that link. */
     line_mounts[scan->data_line_count - 1].flags.mark_final = GDMA_FINAL_LINK_TO_HEAD;
     squid_err_t result = SQUID_OK;
     for (int slot = 0; slot < SQUID_SCAN_QUEUE_SLOTS && result == SQUID_OK; slot++) {
-        result = create_frame_list(line_mounts, scan->data_line_count, &scan->slot_lists[slot]);
+        result = create_frame_list(line_mounts, scan->data_line_count, scan->decision_line,
+                                   &scan->slot_lists[slot]);
     }
     /* The stream writes each frame's row addresses into the slot lists'
      * items, so it relies on one item per line, evenly spaced, alike in every
@@ -768,9 +781,8 @@ static squid_err_t create_dma(squid_scan_t* scan) {
             line_mounts[block].buffer_alignment = ROW_ADDRESS_ALIGNMENT;
             line_mounts[block].length = (size_t)rows * scan->row_bytes;
         }
-        line_mounts[decision_block].flags.mark_eof = true;
         line_mounts[block_count - 1].flags.mark_final = GDMA_FINAL_LINK_TO_HEAD;
-        result = create_frame_list(line_mounts, block_count, &scan->hold_list);
+        result = create_frame_list(line_mounts, block_count, decision_block, &scan->hold_list);
     }
     heap_caps_free(line_mounts);
     if (result != SQUID_OK) return result;
