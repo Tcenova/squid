@@ -44,6 +44,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "hal/axi_dma_ll.h"
+#include "hal/gdma_ll.h"
 #include "hal/lcd_hal.h"
 #include "hal/lcd_ll.h"
 #include "hal/lcd_periph.h"
@@ -691,12 +692,13 @@ static squid_err_t create_dma(squid_scan_t* scan) {
     RETURN_ON_ESP_ERROR(gdma_connect(scan->dma_channel, GDMA_MAKE_TRIGGER(GDMA_TRIG_PERIPH_LCD, 0)),
                         "connect DMA to LCD");
     /* The decision point reads the channel's fetched-item register directly
-     * (AXI_DMA, the S31's one AXI GDMA group). */
+     * (AXI_DMA, the S31's one AXI GDMA group; gdma numbers the AXI groups
+     * from GDMA_LL_AXI_GROUP_START_ID, as gdma_hal_axi.c does). */
     int dma_group_id = -1;
     int dma_channel_id = -1;
     RETURN_ON_ESP_ERROR(gdma_get_group_channel_id(scan->dma_channel, &dma_group_id, &dma_channel_id),
                         "read DMA channel id");
-    if (AXI_DMA_LL_GET_HW(dma_group_id) != &AXI_DMA || dma_channel_id < 0) {
+    if (AXI_DMA_LL_GET_HW(dma_group_id - GDMA_LL_AXI_GROUP_START_ID) != &AXI_DMA || dma_channel_id < 0) {
         ESP_LOGE(TAG, "unexpected AXI DMA group %d channel %d", dma_group_id, dma_channel_id);
         return SQUID_ERR_STATE;
     }
