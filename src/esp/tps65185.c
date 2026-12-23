@@ -63,7 +63,8 @@ squid_err_t squid_tps65185_set_power_up_sequence(const squid_tps65185_t* chip, u
 squid_err_t squid_tps65185_set_vcom_millivolts(const squid_tps65185_t* chip, int millivolts) {
     if (millivolts < 0 || millivolts > SQUID_TPS65185_VCOM_MAX_MILLIVOLTS) return SQUID_ERR_ARG;
     unsigned vcom_code = (unsigned)millivolts / 10u;
-    /* High byte first, as the Metalio vendor firmware does. */
+    /* Two writes for a 9-bit value, high bit first. Below 2.56 V the high bit
+     * is 0 either way, so VCOM steps straight from the old value to the new. */
     squid_err_t result = squid_tps65185_write_register(chip, SQUID_TPS65185_REGISTER_VCOM_HIGH,
                                                    (uint8_t)((vcom_code >> 8) & 0x01u));
     if (result != SQUID_OK) return result;

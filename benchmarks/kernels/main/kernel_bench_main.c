@@ -15,7 +15,7 @@
 
 #include "esp_cpu.h"
 #include "squid/squid_pixels.h"
-#include "squid_metalio_tables.h"
+#include "squid/squid_metalio_waveforms.h"
 #include "sdkconfig.h"
 
 #define ROW_WIDTH 1216

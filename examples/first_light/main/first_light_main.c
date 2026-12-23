@@ -52,7 +52,7 @@
 #include "squid/squid_engine.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_scan.h"
-#include "squid_metalio_tables.h"
+#include "squid/squid_metalio_waveforms.h"
 
 static const squid_panel_timing_t* panel;
 static squid_metalio_plus_t* board;

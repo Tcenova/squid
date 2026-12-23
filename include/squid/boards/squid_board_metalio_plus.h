@@ -1,9 +1,9 @@
 /** @file
  * squid: Metalio E-Ink4-Plus board (ESP32-S31, ED047TC2_1216 glass).
  *
- * Board facts, from the vendor's config.h for board rev 1.3/1.4 as used by
- * freeink-sdk (libs/hardware/BoardConfig/include/MetalioEInk4PlusBoard.h and
- * libs/hardware/MetalioPlusBoard):
+ * Board facts, from the vendor firmware's board config
+ * (main/boards/metalio-e-ink4-plus/config.h, board rev 1.3/1.4), checked on the
+ * device:
  *
  *   Panel bus     D0..D7 GPIO8..15 (the S31's direct LCD data pads)
  *                 XCL GPIO16, XLE GPIO17, XSTL GPIO4, SPV GPIO35, CKV GPIO40
@@ -12,9 +12,9 @@
  *   TCA9555 0x20  port expander; carries the TPS65185 control lines, the
  *                 screen and radio rails, keys, touch reset, power switch
  *   TPS65185 0x68 panel power; answers only while the radio rail is on
- *                 (measured by freeink)
+ *                 (seen on the device; the vendor does not document it)
  *
- * Power sequence (vendor firmware, as reproduced by freeink): WAKEUP high,
+ * Power sequence (the vendor firmware's): WAKEUP high,
  * wait 50 ms, read REVID, write UPSEQ0 = 0xE4 and UPSEQ1 = 0x55, raise PWRUP
  * and VCOM_CTRL, wait for PWR_GOOD, enable all rails, write VCOM, wait for
  * every rail to report good. Power-down: outputs off, at least 12 µs, then
@@ -89,7 +89,7 @@ typedef struct {
      * power switch, so an application that already drives it passes its own
      * functions here and the board never writes it directly. With NULL the
      * board drives the expander itself, setting the screen and radio rails on
-     * and touch out of reset (what freeink does at boot).
+     * and touch out of reset.
      */
     squid_err_t (*expander_set_outputs)(void* context, uint16_t mask, uint16_t values);
     squid_err_t (*expander_read_inputs)(void* context, uint16_t* inputs_out); /**< all 16 input bits */

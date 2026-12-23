@@ -2,19 +2,19 @@
  * squid tests: row kernels (src/core/pixels.c).
  *
  * Besides checking each kernel against a direct per-pixel computation, the
- * packing is checked against the word-at-a-time formula the existing drivers
- * use (freeink-epdiy src/output_common/lut.c, lookup_pixels_in_VE_LUT), so
- * squid's bytes on the bus match what working firmware sends.
+ * packing is checked against an independent formula: epdiy's word-at-a-time
+ * lookup (src/output_common/lut.c, lookup_pixels_in_VE_LUT), which is known to
+ * drive these panels.
  *
  * SPDX-License-Identifier: MIT
  */
 #include <string.h>
 
 #include "squid/squid_pixels.h"
-#include "squid_metalio_tables.h"
+#include "squid/squid_metalio_waveforms.h"
 #include "test_framework.h"
 
-#define ROW_WIDTH 1216 /* the Metalio panel's row length */
+#define ROW_WIDTH 1216 /* the row length of the 1216 x 684 panel */
 
 static void fill_random_levels(uint8_t* row, int width) {
     for (int byte_index = 0; byte_index < width / 2; byte_index++) {
@@ -116,7 +116,7 @@ static void test_render_row_matches_per_pixel_codes(void) {
 }
 
 /*
- * The word-at-a-time formula from freeink-epdiy lookup_pixels_in_VE_LUT,
+ * The word-at-a-time formula of epdiy's lookup_pixels_in_VE_LUT,
  * rewritten with a plain 256-entry table. `four_transitions` holds four
  * consecutive transition indices loaded as a little-endian 32-bit word.
  */

@@ -13,17 +13,12 @@
       "-<*>",
       "+<src/core/*.c>",
       "+<src/esp/*.c>",
-      "+<third_party/epdiy_waveforms/builtin_tables.c>",
-      "+<third_party/epdiy_waveforms/epdiy_glue.c>",
-      "+<third_party/metalio_waveforms/metalio_glue.c>",
+      "+<src/waveforms/*.c>",
       "+<third_party/metalio_waveforms/src/my_waveform.c>",
       "+<third_party/metalio_waveforms/src/my_waveform_trim.c>"
     ],
     "flags": [
-      "-I third_party/epdiy_waveforms/include",
-      "-I third_party/epdiy_waveforms",
-      "-I third_party/metalio_waveforms/include",
-      "-I third_party/metalio_waveforms",
+      "-I third_party/epdiy_types/include",
       "-O2"
     ]
   }

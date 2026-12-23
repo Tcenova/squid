@@ -11,13 +11,13 @@
 #define ESP32S31_LCD_CLOCK_HZ 160000000u
 
 /*
- * Metalio glass, 20 MHz pixel clock:
+ * The 1216 x 684 panel, 20 MHz pixel clock:
  *   data = 1216 px * 2 bits / 8 = 304 clocks
  *   XLE 9 + back porch 4 + data 304 = 317 clocks (15.85 µs) + dummy 10 = 327
  *   epdiy rounding: (327 - 1) / 20 MHz = 16.3 µs -> 16, + 1 = 17 µs = 340 clocks
  *   CKV high: 15.85 µs rounded up to 100 ns = 15.9 µs, low 1.1 µs
- *   lines: 684 + 2 lead-in + 5 trailing = 691; frame 691 * 17 µs = 11.747 ms
- * These match freeink-epdiy's LCD driver on this panel (17 µs lines, ~85 Hz).
+ *   lines: 684 + 3 lead-in + 5 trailing = 692; frame 692 * 17 µs = 11.764 ms
+ * The scan bring-up app measures the same on the pins (17 µs lines, ~85 Hz).
  */
 static void test_metalio_panel_timing(void) {
     squid_scan_timing_t timing;

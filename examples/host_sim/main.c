@@ -24,7 +24,7 @@
 #include "squid/squid_pixels.h"
 #include "squid/squid_sim.h"
 #include "squid/squid_timing.h"
-#include "squid_metalio_tables.h"
+#include "squid/squid_metalio_waveforms.h"
 
 #define LCD_PERIPHERAL_CLOCK_HZ 160000000u /* ESP32-S31 LCD_CAM clock */
 #define VCD_ROWS_KEPT 3                    /* data rows copied out of the first frame */

@@ -9,7 +9,7 @@
 #include "squid/squid_engine.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_sim.h"
-#include "squid_metalio_tables.h"
+#include "squid/squid_metalio_waveforms.h"
 #include "test_framework.h"
 #include "test_waveforms.h"
 

@@ -5,15 +5,15 @@
  * Only the ESP32-S31 is implemented so far. Other targets build a stub that
  * reports SQUID_ERR_ARG, so applications still link.
  *
- * Bring-up notes, all from working code on the Metalio E-Ink4-Plus (freeink's
- * epdiy fork, src/output_lcd/lcd_driver.c), not from documentation:
- *   - The LCD_CAM block on the S31 has a second clock gate and divider inside
- *     its own LCD_CLOCK register (clk_en, lcd_clk_sel, lcd_clkm_div_num) that
- *     ESP-IDF 6.1's low-level layer leaves at reset values: clock off and
- *     divide by 4. They are set by hand below.
- *   - D0..D7 on GPIO8..15 are the S31's direct (IOMUX) LCD data pads.
+ * About the S31's LCD_CAM block:
+ *   - It has a second clock gate and divider inside its own LCD_CLOCK register
+ *     (clk_en, lcd_clk_sel, lcd_clkm_div_num). They reset to clock off and
+ *     divide by 4 (soc/lcd_cam_struct.h), and ESP-IDF 6.1's hal/lcd_ll.h never
+ *     writes them. They are set by hand below.
+ *   - GPIO8..15 are the direct (IO_MUX function 3) pads of LCD data 0..7
+ *     (soc/io_mux_reg.h).
  *   - One pixel clock per byte with the data-only phase (no dummy byte, unlike
- *     the ESP32-S3).
+ *     the ESP32-S3); seen on hardware with examples/scan_bringup.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -157,8 +157,8 @@ static const char* TAG = "squid";
 /*
  * Offset of the buffer address in the same item. Queueing a frame rewrites
  * only the rows' buffer addresses (lengths and flags never change), straight
- * into the items: no mount table in internal RAM (11 KB on the Metalio
- * panel) and no per-item checks per frame. Checked at create like the link.
+ * into the items: no mount table in internal RAM (11 KB for a
+ * 684-row panel) and no per-item checks per frame. Checked at create like the link.
  */
 #define DMA_ITEM_BUFFER_OFFSET 4
 

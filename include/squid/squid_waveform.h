@@ -13,9 +13,8 @@
  *   shift = 6 - 2 * (current_level % 4)
  *   code  = (byte >> shift) & 3          (an SQUID_DRIVE_* value)
  *
- * The struct definitions live in the waveform shim header
- * (third_party/epdiy_waveforms/include/boards/common/display/epdiy/epd_internals.h); this API only
- * handles them through pointers, so callers need not include it.
+ * The struct definitions are epdiy's (third_party/epdiy_types); this API only
+ * handles them through pointers, so callers need not include them.
  *
  * SPDX-License-Identifier: MIT
  */

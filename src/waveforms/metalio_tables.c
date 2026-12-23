@@ -1,10 +1,14 @@
 /*
- * squid (MIT): glue between squid and the vendored Metalio waveform files.
+ * squid: access to the vendored Metalio waveform files, which are compiled
+ * unmodified from third_party/metalio_waveforms/src (see PROVENANCE.md there).
+ *
+ * SPDX-License-Identifier: MIT
  */
-#include "squid_metalio_tables.h"
+#include "squid/squid_metalio_waveforms.h"
 
 #include "boards/common/display/epdiy/epd_internals.h"
-#include "src/my_waveform.h"
+
+#include "../../third_party/metalio_waveforms/src/my_waveform.h"
 
 void squid_metalio_waveforms_init(void) { my_waveform_init(); }
 const squid_waveform_t* squid_waveform_metalio(void) { return &MY_WAVEFORM; }

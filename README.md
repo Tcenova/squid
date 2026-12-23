@@ -25,11 +25,14 @@ calibration.
 |---|---|
 | `include/squid/` | public headers |
 | `src/core/` | portable core: waveform access, row kernels, frame planner, update engine, timing model, panel presets |
+| `src/esp/` | ESP-IDF side: scan backend, power chip, DMA row copier, board files |
+| `src/waveforms/` | access to the vendored waveform tables |
 | `src/sim/` | host-only simulator, PNG and VCD writers |
-| `third_party/epdiy_waveforms/` | epdiy's waveform tables (as shipped in Metalio's firmware), copied verbatim; LGPL-3.0 (the only LGPL part; used by host tests and tools), see `PROVENANCE.md` |
+| `third_party/epdiy_waveforms/` | epdiy's waveform tables (as shipped in Metalio's firmware), copied verbatim; LGPL-3.0 (used by host tests and tools), see `PROVENANCE.md` |
+| `third_party/epdiy_types/` | epdiy's declarations of the waveform data types (no code); LGPL-3.0, see `PROVENANCE.md` |
 | `third_party/metalio_waveforms/` | Metalio's own waveform additions (`my_waveform*`) and mindreset's gray8 tables, copied verbatim; MIT (Metalio) and Apache-2.0 (gray8), see `PROVENANCE.md` |
 | `test/` | host unit tests (`ctest`) |
-| `examples/host_sim/` | simulates GC16 and DU updates on the Metalio panel, writes PNGs and a VCD |
+| `examples/host_sim/` | simulates GC16 and DU updates on the 1216 x 684 panel, writes PNGs and a VCD |
 | `examples/first_light/` | ESP32-S31, Metalio E-Ink4-Plus: first panel-powered run: measure VCOM, clear to white, draw an alignment pattern |
 | `examples/scan_bringup/` | ESP32-S31, Metalio E-Ink4-Plus: scan backend checks with the panel power off |
 | `benchmarks/host_render/` | render cost on the host (ratios between versions, not target numbers) |

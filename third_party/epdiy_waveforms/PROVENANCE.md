@@ -24,21 +24,9 @@ epdiy-generated data and are LGPL-3.0, Metalio's modified `epdiy_ED047TC2.h` inc
 modified LGPL file stays LGPL. The Metalio repository's own license note says the same, and that
 its root MIT license does not re-license epdiy-derived code.
 
-This directory is the only LGPL-3.0 part of squid. squid's own code is MIT and does not need
-these tables: the host tests and tools use them for comparison, and the Metalio E-Ink4-Plus
+These tables are the only LGPL-3.0 data in squid; `../epdiy_types` holds epdiy's declarations of
+the data types. squid's own code is MIT and does not need these tables: the host tests and tools use them for comparison, and the Metalio E-Ink4-Plus
 uses Metalio's tables (`../metalio_waveforms`, MIT).
 
-## From epdiy (LGPL-3.0)
-
-- `include/boards/common/display/epdiy/epd_internals.h`: epdiy's declarations of the waveform
-  data types (`EpdWaveformPhases`, `EpdWaveformMode`, `EpdWaveformTempInterval`, `EpdWaveform`)
-  and the names of its tables, as in upstream `src/epd_internals.h`, at the include path the
-  vendored files (epdiy's and Metalio's) expect. squid's version keeps only those declarations
-  and gives the structs tags so squid's headers can forward-declare them (layout unchanged).
-  It holds no code: only data structure layouts, which LGPL-3.0 section 3 lets object code use
-  under any terms, with a notice.
-
-## squid's own files in this directory (MIT)
-
-- `builtin_tables.c`: instantiates the `epdiy_*.h` tables once.
-- `epdiy_glue.c`, `include/squid_epdiy_tables.h`: expose the tables through squid types.
+The tables are compiled by, and reached through, squid's own `src/waveforms/epdiy_tables.c` and
+`include/squid/squid_epdiy_waveforms.h` (MIT).

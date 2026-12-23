@@ -23,22 +23,15 @@ set(SQUID_CORE_SOURCES
 )
 
 set(SQUID_WAVEFORM_SOURCES
-    third_party/epdiy_waveforms/builtin_tables.c
-    third_party/epdiy_waveforms/epdiy_glue.c
-    third_party/metalio_waveforms/metalio_glue.c
+    src/waveforms/epdiy_tables.c
+    src/waveforms/metalio_tables.c
     third_party/metalio_waveforms/src/my_waveform.c
     third_party/metalio_waveforms/src/my_waveform_trim.c
 )
 
 set(SQUID_PUBLIC_INCLUDE_DIRS
     include
-    third_party/epdiy_waveforms/include
-    third_party/metalio_waveforms/include
-)
-# The glue files include the vendored files as "src/...".
-set(SQUID_PRIVATE_INCLUDE_DIRS
-    third_party/epdiy_waveforms
-    third_party/metalio_waveforms
+    third_party/epdiy_types/include  # the waveform data types, at the path the vendored files use
 )
 
 # ESP-IDF only: the scan backend (LCD_CAM, GDMA, MCPWM), the TPS65185 power
@@ -55,7 +48,6 @@ if(ESP_PLATFORM)
     idf_component_register(
         SRCS ${SQUID_CORE_SOURCES} ${SQUID_WAVEFORM_SOURCES} ${SQUID_ESP_SOURCES}
         INCLUDE_DIRS ${SQUID_PUBLIC_INCLUDE_DIRS}
-        PRIV_INCLUDE_DIRS ${SQUID_PRIVATE_INCLUDE_DIRS}
         # Public headers include driver/i2c_master.h (board, power chip).
         REQUIRES esp_driver_i2c
         PRIV_REQUIRES heap log esp_driver_gpio esp_driver_mcpwm esp_driver_dma esp_hal_lcd esp_hal_i2s
@@ -79,8 +71,7 @@ set(SQUID_STRICT_WARNINGS -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversi
 add_library(squid_waveforms STATIC ${SQUID_WAVEFORM_SOURCES})
 target_include_directories(squid_waveforms
     PUBLIC ${SQUID_PUBLIC_INCLUDE_DIRS}
-    PRIVATE ${SQUID_PRIVATE_INCLUDE_DIRS}
-            third_party/metalio_waveforms/host_stubs  # esp_log.h, esp_heap_caps.h for the host
+    PRIVATE src/waveforms/host_stubs  # esp_log.h, esp_heap_caps.h for the host
 )
 
 add_library(squid STATIC ${SQUID_CORE_SOURCES})
@@ -108,14 +99,10 @@ add_subdirectory(benchmarks/host_render)
 # Waveform analysis tool (host only).
 add_executable(waveform_report tools/waveform_report.c)
 target_link_libraries(waveform_report PRIVATE squid squid_waveforms)
-target_include_directories(waveform_report PRIVATE third_party/epdiy_waveforms/include
-                                                   third_party/metalio_waveforms/include
-                                                   third_party/metalio_waveforms)
 
 # The data behind the figures in docs/figures, from squid's own timing,
 # waveforms and engine (host only). tools/doc_figures.py draws them:
 #   ./build/doc_data docs/figures/figure_data.json && python3 tools/doc_figures.py
 add_executable(doc_data tools/doc_data.c)
 target_link_libraries(doc_data PRIVATE squid squid_waveforms)
-target_include_directories(doc_data PRIVATE third_party/metalio_waveforms/include)
 target_compile_options(doc_data PRIVATE ${SQUID_STRICT_WARNINGS})

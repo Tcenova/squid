@@ -24,7 +24,7 @@
 #include "squid/squid_timing.h"
 #include "squid/squid_types.h"
 #include "squid/squid_waveform.h"
-#include "squid_metalio_tables.h"
+#include "squid/squid_metalio_waveforms.h"
 
 /* ------------------------------------------------------------------------- */
 /* Constants copied from src/esp/scan_lcd.c (ESP-only code): keep in step.     */

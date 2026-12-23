@@ -19,8 +19,8 @@
 #include "boards/common/display/epdiy/epd_internals.h"
 #include "squid/squid_types.h"
 #include "squid/squid_waveform.h"
-#include "squid_epdiy_tables.h"
-#include "squid_metalio_tables.h"
+#include "squid/squid_epdiy_waveforms.h"
+#include "squid/squid_metalio_waveforms.h"
 
 /* Mode numbers in epdiy tables: 1 = DU, 2 = GC16, 5 = GL16. */
 #define TABLE_MODE_GC16 2

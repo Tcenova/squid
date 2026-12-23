@@ -18,7 +18,7 @@
 #include "squid/squid_engine.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_timing.h"
-#include "squid_metalio_tables.h"
+#include "squid/squid_metalio_waveforms.h"
 
 #define PANEL_WIDTH 1216
 #define PANEL_HEIGHT 684

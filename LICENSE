@@ -24,5 +24,6 @@ SOFTWARE.
 Files under third_party/ carry their own terms:
 - third_party/metalio_waveforms/: MIT (Metalio, LICENSE.metalio) and
   Apache-2.0 (mindreset, src/LICENSE.gray8).
-- third_party/epdiy_waveforms/: LGPL-3.0 (epdiy, LICENSE.epdiy).
+- third_party/epdiy_waveforms/ and third_party/epdiy_types/: LGPL-3.0
+  (epdiy, LICENSE.epdiy).
 See the PROVENANCE.md file in each directory.

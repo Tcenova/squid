@@ -31,17 +31,11 @@ What the files hold:
 
 - `my_waveform*`: **MIT, Copyright (c) 2025 Shenzhen Xinzhi Future Technology Co., Ltd. and
   project contributors** (the Metalio repository's root license, `LICENSE.metalio`). The files
-  carry no header of their own. They use epdiy's waveform data types (see `../epdiy_waveforms`),
+  carry no header of their own. They use epdiy's waveform data types (see `../epdiy_types`),
   which does not make them part of epdiy. The Metalio repository's license note
   (`tools/firmware-pocket-skill/.../licenses/driver-origin.md`) treats *epdiy-derived* code as
   LGPL-3.0; these files are not epdiy-derived.
 - `my_gray8_*.h`: **Apache-2.0, Copyright 2026 mindreset** (`src/LICENSE.gray8`).
 
-## squid's own files in this directory (MIT)
-
-- `host_stubs/`: `esp_log.h` / `esp_heap_caps.h` stand-ins for host builds.
-- `metalio_glue.c`, `include/squid_metalio_tables.h`: expose the tables through squid types.
-
-The vendored files include `boards/common/display/epdiy/epd_internals.h`, epdiy's declaration
-of the waveform data types; it lives in `../epdiy_waveforms/include` with epdiy's other files
-(LGPL-3.0, see there).
+The tables are reached through squid's own `src/waveforms/metalio_tables.c` and
+`include/squid/squid_metalio_waveforms.h` (MIT).

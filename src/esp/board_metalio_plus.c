@@ -21,7 +21,7 @@ static const char* TAG = "squid_metalio";
 #define EXPANDER_REGISTER_POLARITY 4
 #define EXPANDER_REGISTER_DIRECTION 6 /* 1 = input */
 
-/* Expander bits driven as outputs (freeink's list for this board). */
+/* Expander bits driven as outputs; the others are inputs (keys, power good). */
 #define EXPANDER_OUTPUTS                                                                   \
     (SQUID_METALIO_PLUS_EXPANDER_POWER_CHIP_LINES | SQUID_METALIO_PLUS_EXPANDER_MOTOR |         \
      SQUID_METALIO_PLUS_EXPANDER_AMPLIFIER | SQUID_METALIO_PLUS_EXPANDER_SCREEN_POWER |         \
