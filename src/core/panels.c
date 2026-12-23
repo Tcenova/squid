@@ -64,7 +64,9 @@ const squid_panel_timing_t squid_panel_ED047TC1 = {
     .back_porch_clocks = 4,
     .dummy_clocks = 10,
     .round_line_to_whole_us = false,
-    .lead_in_lines = 5,
+    /* As above: row 0 in line 3 is latched and shown in line 4, during the 5th
+     * CKV high ("After 5CKV, gate line is on"; line 0 has the first). */
+    .lead_in_lines = 3,
     .trailing_lines = 1,
     .max_pixel_clock_hz = 60000000,
     .min_latch_enable_ns = 300,

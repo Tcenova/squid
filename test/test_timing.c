@@ -39,10 +39,10 @@ static void test_metalio_panel_timing(void) {
 
 /*
  * ED047TC1, 20 MHz: data 240 clocks, 263 clocks unstretched (13.15 µs),
- * 546 lines. The datasheet caps refresh at 85 Hz, so the line is stretched:
- *   shortest line = ceil(1e9 / (85 * 546)) = 21547 ns -> 431 clocks = 21550 ns
+ * 544 lines (3 lead-in + 540 rows + 1 trailing). The datasheet caps refresh at 85 Hz, so the line is stretched:
+ *   shortest line = ceil(1e9 / (85 * 544)) = 21627 ns -> 433 clocks = 21650 ns
  *   CKV high: XLE + porch + data = 253 clocks = 12.65 µs -> 12.7 µs
- *   frame rate = 1e12 mHz / (546 * 21550) = 84988.5 mHz, truncated to 84988
+ *   frame rate = 1e12 mHz / (544 * 21650) = 84906.9 mHz, truncated to 84906
  */
 static void test_ed047tc1_is_stretched_to_its_frame_rate_limit(void) {
     squid_scan_timing_t timing;
@@ -51,11 +51,11 @@ static void test_ed047tc1_is_stretched_to_its_frame_rate_limit(void) {
                                               &report));
     CHECK_EQUAL_INT(0, report.issue_count);
     CHECK_EQUAL_INT(240, timing.data_clocks);
-    CHECK_EQUAL_INT(546, timing.frame_lines);
-    CHECK_EQUAL_INT(431, timing.line_clocks);
-    CHECK_EQUAL_INT(21550, timing.line_ns);
+    CHECK_EQUAL_INT(544, timing.frame_lines);
+    CHECK_EQUAL_INT(433, timing.line_clocks);
+    CHECK_EQUAL_INT(21650, timing.line_ns);
     CHECK_EQUAL_INT(12700, timing.gate_clock_high_ns);
-    CHECK_EQUAL_INT(84988, timing.frame_rate_millihertz);
+    CHECK_EQUAL_INT(84906, timing.frame_rate_millihertz);
 }
 
 static bool report_mentions(const squid_timing_report_t* report, const char* fragment) {
