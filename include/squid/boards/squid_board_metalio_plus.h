@@ -1,5 +1,6 @@
 /** @file
- * squid: Metalio E-Ink4-Plus board (ESP32-S31, ED047TC2_1216 glass).
+ * squid: Metalio E-Ink4-Plus board (ESP32-S31, 1216 x 684 glass the vendor
+ * calls ED047TC2_1216 or E0470A14-AF, see src/core/panels.c).
  *
  * Board facts, from the vendor firmware's board config
  * (main/boards/metalio-e-ink4-plus/config.h, board rev 1.3/1.4), checked on the

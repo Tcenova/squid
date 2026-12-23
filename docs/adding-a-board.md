@@ -67,6 +67,9 @@ in `third_party/` is for the panel its `PROVENANCE.md` names. Another panel
 needs its own tables, ideally from the panel or board maker. squid does not
 derive tables.
 
+A table may give each phase its own row on-time (`phase_times`). squid scans
+every frame alike and refuses such a table (`SQUID_ERR_ARG`).
+
 ## Safety rules for the power code
 
 A panel left powered while nothing scans it sits at a DC voltage, which can

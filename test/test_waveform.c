@@ -70,6 +70,24 @@ static void test_ed047tc2_tables_match_their_temperatures(void) {
     }
 }
 
+/* The tables with per-phase times, which the engine refuses, are the ones
+ * squid_epdiy_waveforms.h lists. */
+static void test_tables_with_phase_times_are_the_documented_ones(void) {
+    const int modes[] = {SQUID_MODE_DU, SQUID_MODE_GC16, SQUID_MODE_GL16};
+    for (int mode_index = 0; mode_index < 3; mode_index++) {
+        int mode = modes[mode_index];
+        for (int celsius = 0; celsius <= 50; celsius++) {
+            const squid_waveform_phases_t* phases =
+                squid_waveform_find_phases(squid_waveform_epdiy_ED047TC2(), mode, celsius);
+            bool documented = (mode == SQUID_MODE_GL16 && celsius >= 24 && celsius <= 26) ||
+                              (mode == SQUID_MODE_GC16 && celsius >= 33);
+            CHECK((squid_waveform_phase_time(phases, 0) >= 0) == documented);
+            phases = squid_waveform_find_phases(squid_waveform_epdiy_ED047TC1(), mode, celsius);
+            CHECK(squid_waveform_phase_time(phases, 0) >= 0);
+        }
+    }
+}
+
 static void test_mode_flags_in_upper_bits_are_ignored(void) {
     test_waveform_t synthetic;
     test_waveform_init(&synthetic, SQUID_MODE_GC16, 1, 1);
@@ -149,6 +167,7 @@ int main(void) {
     RUN_TEST(test_metalio_variants_are_present);
     RUN_TEST(test_temperature_picks_containing_range_else_nearest);
     RUN_TEST(test_ed047tc2_tables_match_their_temperatures);
+    RUN_TEST(test_tables_with_phase_times_are_the_documented_ones);
     RUN_TEST(test_mode_flags_in_upper_bits_are_ignored);
     RUN_TEST(test_drive_code_reads_what_was_written);
     RUN_TEST(test_phases_drive_alike_respects_transition_set);

@@ -10,9 +10,13 @@
 #include "squid/squid_timing.h"
 
 /*
- * Metalio E-Ink4-Plus glass: ED047TC2-class, 1216 x 684, 8-bit bus. The vendor
- * calls it both ED047TC2_1216 and E0470A14_AF (same timing, different waveform).
- * No datasheet available. Sources (all "code"):
+ * Metalio E-Ink4-Plus glass, 1216 x 684, 8-bit bus. The vendor uses two names:
+ *   - ED047TC2 / ED047TC2_1216 in its README and board config
+ *   - E0470A14-AF in the display code its firmware runs, which also quotes
+ *     sections of that panel's specification
+ * Both entries in its display list have the same size, bus and clock. Which
+ * name is on the glass is not known, and no datasheet is available (the plain
+ * ED047TC2 in the same list is a 960 x 540 panel). Sources (all "code"):
  *   - Metalio-E-INK4-Plus main/boards/common/display/epdiy/panel/epd_board_adapter.c
  *     (pixel_clock 20 MHz, le_high_time 9, line_front_porch 4,
  *      dummy_clocks_after_data 10 "E0470A14-AF section 6.3.1")

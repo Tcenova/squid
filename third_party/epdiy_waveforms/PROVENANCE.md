@@ -15,7 +15,7 @@ Checked against every version in upstream vroland/epdiy's history (clone at `42c
 |---|---|
 | `epdiy_ED047TC1.h`, `ED060SC4`, `ED060SCT`, `ED060XC3`, `ED097OC4`, `ED097TC2`, `ED133UT2` | byte-identical to `src/waveforms/` at `c4be794` (2023-08-31, the last change to these files) |
 | `epdiy_NULL.h` | byte-identical to `src/waveforms/epdiy_NULL.h` at `0f82037` |
-| `epdiy_ED047TC2.h` | **no upstream version matches: Metalio modified it.** Changes against `c4be794`: DU at the highest temperature range (`epd_wp_ED047TC2_1_11_data`) has 16 phases instead of 15; per-phase drive times added for GC16 `epd_wp_ED047TC2_2_8` and `_2_11` (`*_times`, with Chinese comments: "front short pulses, add a bit", "middle is the main drive, double the force"). All other tables in the file are identical. |
+| `epdiy_ED047TC2.h` | **no upstream version matches: Metalio modified it.** Changes against `c4be794`: DU at the highest temperature range (`epd_wp_ED047TC2_1_11_data`) has 16 phases instead of 15; per-phase drive times added to GC16 `epd_wp_ED047TC2_2_11` and GL16 `epd_wp_ED047TC2_5_8` (the latter's array is named `epd_wp_ED047TC2_2_8_times`; with Chinese comments: "front short pulses, add a bit", "middle is the main drive, double the force"). All other tables in the file are identical. |
 
 ## License
 

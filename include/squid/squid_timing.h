@@ -122,7 +122,7 @@ squid_err_t squid_timing_place_latch(const squid_panel_timing_t* panel, const sq
                                  squid_timing_report_t* report_out);
 
 /** Panel presets. The source of every number is documented in src/core/panels.c. */
-extern const squid_panel_timing_t squid_panel_ED047TC2_1216; /**< Metalio E-Ink4-Plus glass */
+extern const squid_panel_timing_t squid_panel_ED047TC2_1216; /**< Metalio E-Ink4-Plus glass (also called E0470A14-AF) */
 extern const squid_panel_timing_t squid_panel_ED047TC1;      /**< 960 x 540, from its datasheet */
 
 #ifdef __cplusplus

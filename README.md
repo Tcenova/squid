@@ -16,7 +16,7 @@ calibration.
 
 | Chip | Status |
 |---|---|
-| ESP32-S31 | Tested on the Metalio E-Ink4-Plus (ED047TC2-class panel, TPS65185 power chip). |
+| ESP32-S31 | Tested on the Metalio E-Ink4-Plus (1216 x 684 panel, called ED047TC2 or E0470A14-AF by the vendor; TPS65185 power chip). |
 | ESP32-S3 | **Not supported yet.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1), but the scan backend is ESP32-S31 only: on other targets it is a stub that returns `SQUID_ERR_UNSUPPORTED`. The vector kernels are S31 instructions too, so the S3 uses the plain C kernels. Nothing has run on an S3, and there is no S3 board file. |
 
 ## Layout
@@ -183,7 +183,9 @@ stay powered without being scanned for long.
   still gets its exact table sequence, so the drive (and its DC balance) is
   unchanged; only when it happens moves.
 - Tables with per-phase times are refused (`SQUID_ERR_ARG`): squid scans every
-  frame at the panel's one frame period.
+  frame at the panel's one frame period. Among the bundled tables this
+  concerns epdiy's ED047TC1 (all of it) and two temperature ranges of its
+  ED047TC2 (see `squid_epdiy_waveforms.h`).
 
 To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 

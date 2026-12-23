@@ -21,7 +21,11 @@ void squid_metalio_waveforms_init(void);
 
 /** MY_WAVEFORM: DU, GC16 and GL16, the default set Metalio's firmware uses for
  * the Metalio E-Ink4-Plus glass (E0470A14_AF). Call squid_metalio_waveforms_init()
- * first: part of it is generated at run time. */
+ * first: part of it is generated at run time.
+ *
+ * Not the panel maker's waveform: Metalio's display list (displays.c) calls it
+ * "an experimental table until the factory LUT is supplied". It works on the
+ * tested device; its long-term effect on the panel is not confirmed. */
 const squid_waveform_t* squid_waveform_metalio(void);
 /** The trimmed (shorter) set, cut from MY_WAVEFORM by code; NULL if init could not allocate it. */
 const squid_waveform_t* squid_waveform_metalio_fast(void);
