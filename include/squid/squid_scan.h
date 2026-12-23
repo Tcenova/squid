@@ -88,15 +88,6 @@ typedef struct {
     uint32_t gate_clock_fall_delay_ns;
 
     /**
-     * Experimental: start frames the way freeink's working S31 driver does.
-     * CKV idles high, and stays high with no edges while SPV is low (no XLE
-     * in the SPV and final lines), and each frame is started on its own (a
-     * repeat_count of N scans N single frames, with CKV re-parked high
-     * before each). Measured freeink behaviour on the Metalio Plus.
-     */
-    bool gate_start_while_clock_high;
-
-    /**
      * How far into each line XLE starts, in pixel clocks (LCD_CAM's HSYNC
      * position). SPV (VSYNC) changes at the line start, so this keeps its
      * edges clear of CKV's low pulse around XLE, as the panel's SPV setup and
@@ -199,8 +190,7 @@ squid_err_t squid_scan_finish(squid_scan_t* scan);
 squid_err_t squid_scan_frame(squid_scan_t* scan, const uint8_t* const* rows, int row_count,
                          int repeat_count);
 
-/** A frame sink for squid_engine_update() that queues frames on this backend's
- * stream (synchronous with gate_start_while_clock_high). */
+/** A frame sink for squid_engine_update() that queues frames on this backend's stream. */
 squid_frame_sink_t squid_scan_sink(squid_scan_t* scan);
 
 /** Copies the counters into `stats_out`. */

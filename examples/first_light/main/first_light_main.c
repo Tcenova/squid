@@ -28,17 +28,12 @@
 #define FIRST_LIGHT_TEST 0
 #endif
 
-/* 1: start frames as freeink does (squid_scan_config_t.gate_start_while_clock_high). */
 /* VCOM magnitude to drive in the picture tests, in mV. */
 #ifndef FIRST_LIGHT_VCOM_MILLIVOLTS
 #define FIRST_LIGHT_VCOM_MILLIVOLTS 2020
 
 /* Frame buffers the engine rotates through while the scan streams frames. */
 #define FIRST_LIGHT_FRAME_BUFFERS 3
-#endif
-
-#ifndef SCAN_FREEINK_FRAME_START
-#define SCAN_FREEINK_FRAME_START 0
 #endif
 
 #include "driver/gpio.h"
@@ -381,8 +376,6 @@ void app_main(void) {
         .panel = panel,
         .pins = squid_metalio_plus_scan_pins(),
         .rows_may_be_in_external_memory = true,
-        /* freeink's frame start (CKV high while SPV is low); see squid_scan.h */
-        .gate_start_while_clock_high = SCAN_FREEINK_FRAME_START,
     };
     squid_scan_t* scan = NULL;
     if (squid_scan_create(&scan_config, &scan) != SQUID_OK) {

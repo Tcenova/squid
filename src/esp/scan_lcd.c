@@ -546,10 +546,6 @@ static squid_err_t place_latch_in_line(squid_scan_t* scan) {
                  (unsigned)(timing->latch_enable_clocks * clock_ns), (unsigned)rise_after_latch_ns);
         return SQUID_ERR_TIMING;
     }
-    if (scan->config.gate_start_while_clock_high) {
-        scan->latch_offset_clocks = 0; /* that mode has no CKV pulse in the SPV line */
-        return SQUID_OK;
-    }
     uint32_t offset_clocks = scan->config.latch_offset_clocks
                                  ? scan->config.latch_offset_clocks
                                  : (SPV_SETUP_MARGIN_NS > fall_after_latch_ns
@@ -613,7 +609,7 @@ static void configure_lcd_timing(squid_scan_t* scan) {
 
     /* XLE in every line, including the SPV line and the final one: CKV is
      * restarted from it, and the final XLE latches the last data line. */
-    lcd_ll_enable_output_hsync_in_porch_region(lcd_device, !scan->config.gate_start_while_clock_high);
+    lcd_ll_enable_output_hsync_in_porch_region(lcd_device, true);
     lcd_ll_set_hsync_position(lcd_device, scan->latch_offset_clocks);
     lcd_ll_enable_auto_next_frame(lcd_device, false);
 
@@ -1174,26 +1170,14 @@ squid_err_t squid_scan_finish(squid_scan_t* scan) {
 
 squid_err_t squid_scan_frame(squid_scan_t* scan, const uint8_t* const* rows, int row_count,
                          int repeat_count) {
-    if (!scan || repeat_count < 1) return SQUID_ERR_ARG;
-    /* freeink-style frame starts: each frame started on its own. */
-    int frames_per_start = scan->config.gate_start_while_clock_high ? 1 : repeat_count;
-    for (int done = 0; done < repeat_count; done += frames_per_start) {
-        squid_err_t result = squid_scan_queue_frame(scan, rows, row_count, frames_per_start);
-        if (result == SQUID_OK) result = squid_scan_finish(scan);
-        if (result != SQUID_OK) return result;
-    }
-    return SQUID_OK;
+    squid_err_t result = squid_scan_queue_frame(scan, rows, row_count, repeat_count);
+    return result == SQUID_OK ? squid_scan_finish(scan) : result;
 }
 
 /* squid_frame_sink_t adapters for squid_scan_sink(). */
 static squid_err_t scan_sink_queue(void* context, const uint8_t* const* drive_rows, int row_count,
                                  int repeat_count) {
     return squid_scan_queue_frame(context, drive_rows, row_count, repeat_count);
-}
-
-static squid_err_t scan_sink_scan_synchronously(void* context, const uint8_t* const* drive_rows,
-                                              int row_count, int repeat_count) {
-    return squid_scan_frame(context, drive_rows, row_count, repeat_count);
 }
 
 static squid_err_t scan_sink_wait(void* context, int pending_calls_allowed) {
@@ -1205,10 +1189,6 @@ static squid_err_t scan_sink_finish(void* context) {
 }
 
 squid_frame_sink_t squid_scan_sink(squid_scan_t* scan) {
-    if (scan && scan->config.gate_start_while_clock_high) {
-        /* That experiment starts every frame on its own: no stream. */
-        return (squid_frame_sink_t){.context = scan, .scan_frame = scan_sink_scan_synchronously};
-    }
     squid_frame_sink_t sink = {
         .context = scan,
         .scan_frame = scan_sink_queue,
