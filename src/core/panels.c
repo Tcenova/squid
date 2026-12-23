@@ -41,6 +41,9 @@ const squid_panel_timing_t squid_panel_ED047TC2_1216 = {
     .min_gate_clock_high_ns = 1000,
     .min_gate_clock_low_ns = 1000,
     .max_gate_clock_hz = 0,
+    /* From the ED047TC1 datasheet (page 13), a related panel: tSU, tH >= 100 ns. */
+    .min_gate_start_setup_ns = 100,
+    .min_gate_start_hold_ns = 100,
     .max_frame_rate_hz = 0,
 };
 
@@ -68,5 +71,7 @@ const squid_panel_timing_t squid_panel_ED047TC1 = {
     .min_gate_clock_high_ns = 500,
     .min_gate_clock_low_ns = 500,
     .max_gate_clock_hz = 200000,
+    .min_gate_start_setup_ns = 100, /* tSU, page 13 */
+    .min_gate_start_hold_ns = 100,  /* tH, page 13 */
     .max_frame_rate_hz = 85,
 };

@@ -12,6 +12,14 @@
 /* CKV high time is rounded up to this step, as epdiy does. */
 #define GATE_CLOCK_STEP_NS 100u
 
+/* SPV setup aimed for when the caller does not choose XLE's place: well above
+ * the 100 ns a typical gate driver asks for. */
+#define GATE_START_SETUP_TARGET_NS 400u
+
+/* The data window moves later with XLE, plus this: the time from XLE's end to
+ * the data start must not shrink. */
+#define LATCH_TO_DATA_EXTRA_CLOCKS 1u
+
 /* Adds a limit violation to the report, if there is one and it has room. */
 static void report_issue(squid_timing_report_t* report, const char* description) {
     if (report && report->issue_count < SQUID_TIMING_MAX_ISSUES) {
@@ -160,5 +168,56 @@ squid_err_t squid_timing_derive(const squid_panel_timing_t* panel, uint32_t peri
 
     *timing_out = timing;
     bool all_limits_met = check_panel_limits(panel, &timing, data_end_ns, report_out);
+    return all_limits_met ? SQUID_OK : SQUID_ERR_TIMING;
+}
+
+/* SPV setup or hold within [minimum, CKV high - minimum]. 0 minimum: unknown, not checked. */
+static bool gate_start_time_is_valid(int32_t time_ns, uint16_t minimum_ns, uint32_t gate_clock_high_ns) {
+    if (!minimum_ns) return true;
+    return time_ns >= (int32_t)minimum_ns && time_ns <= (int32_t)gate_clock_high_ns - (int32_t)minimum_ns;
+}
+
+squid_err_t squid_timing_place_latch(const squid_panel_timing_t* panel, const squid_scan_timing_t* timing,
+                                 uint32_t gate_clock_fall_ns, uint32_t gate_clock_rise_ns,
+                                 uint32_t latch_offset_clocks, squid_latch_placement_t* placement_out,
+                                 squid_timing_report_t* report_out) {
+    if (report_out) memset(report_out, 0, sizeof(*report_out));
+    if (!panel || !timing || !placement_out || !timing->pixel_clock_hz) return SQUID_ERR_ARG;
+    if (gate_clock_rise_ns <= gate_clock_fall_ns) return SQUID_ERR_ARG;
+
+    uint32_t setup_target_ns = GATE_START_SETUP_TARGET_NS;
+    if (setup_target_ns < panel->min_gate_start_setup_ns) setup_target_ns = panel->min_gate_start_setup_ns;
+    if (!latch_offset_clocks && setup_target_ns > gate_clock_fall_ns) {
+        latch_offset_clocks = (uint32_t)divide_rounding_up(
+            (uint64_t)(setup_target_ns - gate_clock_fall_ns) * timing->pixel_clock_hz, NANOSECONDS_PER_SECOND);
+    }
+
+    squid_latch_placement_t placement;
+    placement.latch_offset_clocks = latch_offset_clocks;
+    placement.data_delay_clocks = latch_offset_clocks ? latch_offset_clocks + LATCH_TO_DATA_EXTRA_CLOCKS : 0;
+    uint32_t latch_start_ns = clocks_to_ns(latch_offset_clocks, timing->pixel_clock_hz);
+    placement.gate_start_setup_ns = (int32_t)(latch_start_ns + gate_clock_fall_ns);
+    placement.gate_start_hold_ns = (int32_t)timing->line_ns - (int32_t)(latch_start_ns + gate_clock_rise_ns);
+    *placement_out = placement;
+
+    bool all_limits_met = true;
+    if (clocks_to_ns(timing->latch_enable_clocks, timing->pixel_clock_hz) >= gate_clock_rise_ns) {
+        report_issue(report_out, "XLE ends after CKV rises");
+        all_limits_met = false;
+    }
+    if (placement.data_delay_clocks > timing->front_porch_clocks) {
+        report_issue(report_out, "front porch too short to move XLE and the data into the line");
+        all_limits_met = false;
+    }
+    if (!gate_start_time_is_valid(placement.gate_start_setup_ns, panel->min_gate_start_setup_ns,
+                                  timing->gate_clock_high_ns)) {
+        report_issue(report_out, "SPV setup time outside the panel limits");
+        all_limits_met = false;
+    }
+    if (!gate_start_time_is_valid(placement.gate_start_hold_ns, panel->min_gate_start_hold_ns,
+                                  timing->gate_clock_high_ns)) {
+        report_issue(report_out, "SPV hold time outside the panel limits");
+        all_limits_met = false;
+    }
     return all_limits_met ? SQUID_OK : SQUID_ERR_TIMING;
 }

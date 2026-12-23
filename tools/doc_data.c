@@ -27,38 +27,31 @@
 #include "squid_metalio_tables.h"
 
 /* ------------------------------------------------------------------------- */
-/* Scan backend placement, copied from src/esp/scan_lcd.c (ESP-only code).    */
-/* Keep in step with place_latch_in_line() and configure_lcd_timing().        */
+/* Constants copied from src/esp/scan_lcd.c (ESP-only code): keep in step.     */
 /* ------------------------------------------------------------------------- */
 
 #define PERIPHERAL_CLOCK_HZ 160000000u   /* ESP32-S31 LCD_CAM clock */
 #define GATE_CLOCK_TIMER_HZ 80000000u    /* MCPWM timer resolution */
 #define GATE_CLOCK_SYNC_LATENCY_TICKS 4u /* XLE edge to timer reset */
 #define GATE_CLOCK_FALL_TICKS 1u         /* earliest fall after the reset */
-#define SPV_SETUP_MARGIN_NS 400u         /* wanted SPV setup before CKV falls */
-#define LATCH_TO_DATA_EXTRA_CLOCKS 1u    /* keeps XLE end to data above 200 ns */
 #define DECISION_POINT_PERCENT_OF_ROWS 90
 #define HOLD_BLOCK_MAX_ROWS 8
 #define DMA_ITEM_MAX_BYTES 4032
 
 /* Writes the line layout: signal edges in nanoseconds from the line start. */
-static void write_line(FILE* file, const squid_scan_timing_t* timing) {
+static void write_line(FILE* file, const squid_panel_timing_t* panel, const squid_scan_timing_t* timing) {
     const double tick_ns = 1e9 / GATE_CLOCK_TIMER_HZ;
     const double clock_ns = 1e9 / timing->pixel_clock_hz;
-    /* The backend computes the offset with whole-nanosecond ticks (12 ns). */
-    unsigned integer_tick_ns = 1000000000u / GATE_CLOCK_TIMER_HZ;
-    unsigned fall_after_latch_ns = (GATE_CLOCK_FALL_TICKS + GATE_CLOCK_SYNC_LATENCY_TICKS) * integer_tick_ns;
-    unsigned integer_clock_ns = 1000000000u / timing->pixel_clock_hz;
-    unsigned latch_offset_clocks =
-        SPV_SETUP_MARGIN_NS > fall_after_latch_ns
-            ? (SPV_SETUP_MARGIN_NS - fall_after_latch_ns + integer_clock_ns - 1) / integer_clock_ns
-            : 0u;
     unsigned low_ticks =
         (unsigned)(((unsigned long long)timing->gate_clock_low_ns * GATE_CLOCK_TIMER_HZ + 500000000u) / 1000000000u);
+    unsigned fall_ticks = GATE_CLOCK_FALL_TICKS + GATE_CLOCK_SYNC_LATENCY_TICKS;
+    squid_latch_placement_t latch = {0};
+    squid_timing_place_latch(panel, timing, (uint32_t)(fall_ticks * tick_ns),
+                           (uint32_t)((fall_ticks + low_ticks) * tick_ns), 0, &latch, NULL);
+    unsigned latch_offset_clocks = latch.latch_offset_clocks;
     double latch_start_ns = latch_offset_clocks * clock_ns;
     double gate_fall_ns = latch_start_ns + (GATE_CLOCK_FALL_TICKS + GATE_CLOCK_SYNC_LATENCY_TICKS) * tick_ns;
-    unsigned data_start_clock = timing->latch_enable_clocks + timing->back_porch_clocks + latch_offset_clocks +
-                                LATCH_TO_DATA_EXTRA_CLOCKS;
+    unsigned data_start_clock = timing->latch_enable_clocks + timing->back_porch_clocks + latch.data_delay_clocks;
     fprintf(file,
             "  \"line\": {\"pixel_clock_hz\": %u, \"line_clocks\": %u, \"data_clocks\": %u, \"line_ns\": %u,\n"
             "           \"clock_ns\": %.1f, \"latch_offset_clocks\": %u,\n"
@@ -228,7 +221,7 @@ int main(int argument_count, char** arguments) {
         return 1;
     }
     fprintf(file, "{\n  \"generated_by\": \"tools/doc_data.c\",\n");
-    write_line(file, &timing);
+    write_line(file, panel, &timing);
     write_frame(file, panel, &timing);
 
     /* A page of text to another: every change between black, two anti-aliasing

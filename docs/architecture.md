@@ -299,8 +299,8 @@ its column voltages change:
 
 ![Line timing](figures/line_timing.svg)
 
-The backend checks the SPV setup and hold times against their limits when
-it starts (at least 100 ns each).
+The backend checks the SPV setup and hold times against the panel's limits
+(`min_gate_start_setup_ns` and `min_gate_start_hold_ns`) when it starts.
 
 ## Power and safety
 

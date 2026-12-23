@@ -52,6 +52,12 @@ typedef struct {
     uint16_t min_gate_clock_high_ns; /**< shortest CKV high time */
     uint16_t min_gate_clock_low_ns;  /**< shortest CKV low time */
     uint32_t max_gate_clock_hz;      /**< fastest CKV (one period per line) */
+    /** SPV edges around the CKV low pulse that takes the start bit: SPV falls
+     * at least this long before CKV falls (setup) and rises at least this long
+     * after CKV rises (hold). Neither may be longer than the CKV high time
+     * minus the same limit, or SPV would span a second CKV pulse. */
+    uint16_t min_gate_start_setup_ns;
+    uint16_t min_gate_start_hold_ns; /**< see min_gate_start_setup_ns */
     uint16_t max_frame_rate_hz; /**< the line is stretched until the frame rate is within this */
 } squid_panel_timing_t;
 
@@ -90,6 +96,30 @@ typedef struct {
  */
 squid_err_t squid_timing_derive(const squid_panel_timing_t* panel, uint32_t peripheral_clock_hz,
                             squid_scan_timing_t* timing_out, squid_timing_report_t* report_out);
+
+/** Where the scan backend puts XLE and the data window in a line. */
+typedef struct {
+    uint32_t latch_offset_clocks; /**< from the line start to XLE */
+    uint32_t data_delay_clocks;   /**< how much later the data window is than in squid_scan_timing_t,
+                                       taken out of the front porch */
+    int32_t gate_start_setup_ns;  /**< SPV falling to CKV falling */
+    int32_t gate_start_hold_ns;   /**< CKV rising to SPV rising */
+} squid_latch_placement_t;
+
+/**
+ * Places XLE in the line. SPV changes at the line start, and CKV's low pulse
+ * follows XLE, so moving XLE into the line gives SPV its setup time.
+ *
+ * gate_clock_fall_ns and gate_clock_rise_ns are the CKV edges the backend can
+ * make, measured from XLE's rising edge. `latch_offset_clocks` 0 selects the
+ * smallest offset with a setup of 400 ns, or of the panel's minimum if that is
+ * longer. Returns SQUID_ERR_TIMING when a limit is violated; `report_out` (may
+ * be NULL) then lists the problems. `placement_out` is filled in either case.
+ */
+squid_err_t squid_timing_place_latch(const squid_panel_timing_t* panel, const squid_scan_timing_t* timing,
+                                 uint32_t gate_clock_fall_ns, uint32_t gate_clock_rise_ns,
+                                 uint32_t latch_offset_clocks, squid_latch_placement_t* placement_out,
+                                 squid_timing_report_t* report_out);
 
 /** Panel presets. The source of every number is documented in src/core/panels.c. */
 extern const squid_panel_timing_t squid_panel_ED047TC2_1216; /**< Metalio E-Ink4-Plus glass */

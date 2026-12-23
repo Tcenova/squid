@@ -80,7 +80,8 @@ static const char* TAG = "squid";
 #define GATE_CLOCK_PARKING_AFTER_FALL_TICKS 80u
 
 /*
- * Where CKV's low pulse and XLE sit. Spec reasons (ED047TC1 datasheet, page
+ * Where CKV's low pulse and XLE sit (squid_timing_place_latch does the
+ * arithmetic). Spec reasons (ED047TC1 datasheet, page
  * 13 "CKV & SPV timing" and "gate output timing"; section 6-3):
  *   - a gate line is on while CKV is high, so the source outputs, which XLE
  *     switches, should change while CKV is low: CKV falls as soon as the
@@ -89,17 +90,16 @@ static const char* TAG = "squid";
  *   - SPV must be low across one whole CKV low pulse: falling >= 100 ns
  *     before CKV falls (tSU) and rising >= 100 ns after CKV rises (tH), both
  *     at most twH - 100 ns. SPV is VSYNC, which changes at the line start, so
- *     XLE is placed far enough into the line for SPV_SETUP_MARGIN_NS of setup
+ *     XLE is placed far enough into the line for 400 ns of setup
  *     (7 clocks at 20 MHz: tSU ~410 ns, tH ~15.4 us);
  *   - CKV idles high between scans and its low pulse follows XLE in the same
  *     line, so a frame's first pulse needs no line before it;
  *   - the data window moves later with XLE, plus one clock, so the time from
  *     XLE's end to XSTL stays above tLEoff (200 ns).
  */
-#define DEFAULT_GATE_CLOCK_FALL_DELAY_NS 0u
-#define SPV_SETUP_MARGIN_NS 400u
-#define SPV_MINIMUM_SETUP_HOLD_NS 100u
-#define LATCH_TO_DATA_EXTRA_CLOCKS 1u
+
+/* LCD_CAM's HSYNC position register is 8 bits wide. */
+#define LATCH_OFFSET_MAX_CLOCKS 255u
 
 /* DMA list items on the AXI GDMA are 8-byte aligned (as in esp_lcd). */
 #define DMA_LIST_ITEM_ALIGNMENT 8
@@ -212,7 +212,7 @@ struct squid_scan {
     uint32_t parking_ticks;
     int gate_clock_gpio;
     int gate_clock_idle_level;  /* CKV's level between scans (high) */
-    uint32_t latch_offset_clocks; /* XLE's place in the line, after SPV's edges */
+    squid_latch_placement_t latch; /* XLE's place in the line, after SPV's edges */
     uint32_t gate_clock_fall_ticks;   /* timer count (after XLE) at which CKV falls */
     uint32_t gate_clock_rise_ticks;   /* timer count at which CKV rises again */
     uint32_t gate_clock_signal; /* GPIO matrix index of the CKV generator output */
@@ -442,6 +442,11 @@ static uint32_t nanoseconds_to_ticks(uint32_t nanoseconds, uint32_t resolution_h
     return (uint32_t)(((uint64_t)nanoseconds * resolution_hz + 500000000u) / 1000000000u);
 }
 
+/* CKV timer ticks (12.5 ns each) in whole nanoseconds. */
+static uint32_t gate_clock_ticks_to_ns(uint32_t ticks) {
+    return (uint32_t)((uint64_t)ticks * 1000000000u / GATE_CLOCK_TIMER_RESOLUTION_HZ);
+}
+
 /* Routes a peripheral output signal to a pin through the GPIO matrix, and keeps
  * the pin's input enabled so the signal can be read back (CKV sync, self-tests). */
 static void route_output_signal(int gpio_number, int signal_index) {
@@ -520,58 +525,38 @@ static squid_err_t start_lcd_clocks(squid_scan_t* scan) {
 }
 
 /*
- * Chooses where CKV's low pulse and XLE sit (see the defaults at the top) and
- * checks the result against the panel's SPV setup and hold limits.
+ * Chooses where CKV's low pulse and XLE sit (see the notes at the top) and
+ * checks the result against the panel's limits.
  */
 static squid_err_t place_latch_in_line(squid_scan_t* scan) {
     const squid_scan_timing_t* timing = &scan->timing;
     /* The timer restarts a few ticks after XLE rises; the fall can come no
      * earlier than one tick after that. */
-    uint32_t fall_delay_ticks = nanoseconds_to_ticks(scan->config.gate_clock_fall_delay_ns
-                                                         ? scan->config.gate_clock_fall_delay_ns
-                                                         : DEFAULT_GATE_CLOCK_FALL_DELAY_NS,
-                                                     GATE_CLOCK_TIMER_RESOLUTION_HZ);
+    uint32_t fall_delay_ticks =
+        nanoseconds_to_ticks(scan->config.gate_clock_fall_delay_ns, GATE_CLOCK_TIMER_RESOLUTION_HZ);
     uint32_t fall_ticks = fall_delay_ticks > GATE_CLOCK_SYNC_LATENCY_TICKS
                               ? fall_delay_ticks - GATE_CLOCK_SYNC_LATENCY_TICKS
                               : 1u;
     uint32_t low_ticks = nanoseconds_to_ticks(timing->gate_clock_low_ns, GATE_CLOCK_TIMER_RESOLUTION_HZ);
     scan->gate_clock_fall_ticks = fall_ticks;
     scan->gate_clock_rise_ticks = fall_ticks + low_ticks;
-    uint32_t tick_ns = 1000000000u / GATE_CLOCK_TIMER_RESOLUTION_HZ;
-    uint32_t fall_after_latch_ns = (fall_ticks + GATE_CLOCK_SYNC_LATENCY_TICKS) * tick_ns;
-    uint32_t rise_after_latch_ns = fall_after_latch_ns + low_ticks * tick_ns;
-    uint32_t clock_ns = 1000000000u / timing->pixel_clock_hz;
-    if ((uint32_t)timing->latch_enable_clocks * clock_ns >= rise_after_latch_ns) {
-        ESP_LOGE(TAG, "XLE (%u ns) must end before CKV rises (%u ns after XLE starts)",
-                 (unsigned)(timing->latch_enable_clocks * clock_ns), (unsigned)rise_after_latch_ns);
+
+    squid_timing_report_t report;
+    squid_err_t result = squid_timing_place_latch(
+        scan->config.panel, timing, gate_clock_ticks_to_ns(fall_ticks + GATE_CLOCK_SYNC_LATENCY_TICKS),
+        gate_clock_ticks_to_ns(fall_ticks + low_ticks + GATE_CLOCK_SYNC_LATENCY_TICKS),
+        scan->config.latch_offset_clocks, &scan->latch, &report);
+    for (int issue = 0; issue < report.issue_count; issue++) {
+        ESP_LOGE(TAG, "latch placement: %s", report.issues[issue]);
+    }
+    ESP_LOGI(TAG, "XLE %u clocks into the line: SPV setup %d ns, hold %d ns",
+             (unsigned)scan->latch.latch_offset_clocks, (int)scan->latch.gate_start_setup_ns,
+             (int)scan->latch.gate_start_hold_ns);
+    if (scan->latch.latch_offset_clocks > LATCH_OFFSET_MAX_CLOCKS) {
+        ESP_LOGE(TAG, "latch placement: XLE offset does not fit its register");
         return SQUID_ERR_TIMING;
     }
-    uint32_t offset_clocks = scan->config.latch_offset_clocks
-                                 ? scan->config.latch_offset_clocks
-                                 : (SPV_SETUP_MARGIN_NS > fall_after_latch_ns
-                                        ? (SPV_SETUP_MARGIN_NS - fall_after_latch_ns + clock_ns - 1) / clock_ns
-                                        : 0u);
-    if (offset_clocks > 255u ||
-        offset_clocks + LATCH_TO_DATA_EXTRA_CLOCKS > timing->front_porch_clocks) {
-        ESP_LOGE(TAG, "XLE offset of %u clocks does not fit the %u-clock front porch",
-                 (unsigned)offset_clocks, (unsigned)timing->front_porch_clocks);
-        return SQUID_ERR_TIMING;
-    }
-    /* SPV changes at the line start; CKV's low pulse spans
-     * [offset + fall after, offset + rise after] within the SPV line. */
-    int32_t setup_ns = (int32_t)(offset_clocks * clock_ns + fall_after_latch_ns);
-    int32_t hold_ns = (int32_t)timing->line_ns - (int32_t)(offset_clocks * clock_ns + rise_after_latch_ns);
-    int32_t limit_ns = (int32_t)timing->gate_clock_high_ns - (int32_t)SPV_MINIMUM_SETUP_HOLD_NS;
-    ESP_LOGI(TAG, "XLE %u clocks into the line: SPV setup %d ns, hold %d ns (allowed %u..%d)",
-             (unsigned)offset_clocks, (int)setup_ns, (int)hold_ns,
-             (unsigned)SPV_MINIMUM_SETUP_HOLD_NS, (int)limit_ns);
-    if (setup_ns < (int32_t)SPV_MINIMUM_SETUP_HOLD_NS || setup_ns > limit_ns ||
-        hold_ns < (int32_t)SPV_MINIMUM_SETUP_HOLD_NS || hold_ns > limit_ns) {
-        ESP_LOGE(TAG, "SPV setup/hold outside the panel's limits");
-        return SQUID_ERR_TIMING;
-    }
-    scan->latch_offset_clocks = offset_clocks;
-    return SQUID_OK;
+    return result;
 }
 
 /* LCD_CAM in RGB mode: line and frame shape from scan->timing. */
@@ -595,11 +580,9 @@ static void configure_lcd_timing(squid_scan_t* scan) {
     lcd_ll_set_idle_level(lcd_device, false, true, true);
     lcd_ll_set_blank_cycles(lcd_device, 1, 1);
 
-    /* XLE moved latch_offset clocks into the line (see the defaults above);
+    /* XLE moved latch_offset clocks into the line (see the notes at the top);
      * the data window follows it, out of the front porch. */
-    uint32_t data_delay_clocks = scan->latch_offset_clocks
-                                     ? scan->latch_offset_clocks + LATCH_TO_DATA_EXTRA_CLOCKS
-                                     : 0;
+    uint32_t data_delay_clocks = scan->latch.data_delay_clocks;
     lcd_ll_set_horizontal_timing(lcd_device, timing->latch_enable_clocks,
                                  timing->back_porch_clocks + data_delay_clocks, timing->data_clocks,
                                  timing->front_porch_clocks - data_delay_clocks);
@@ -610,7 +593,7 @@ static void configure_lcd_timing(squid_scan_t* scan) {
     /* XLE in every line, including the SPV line and the final one: CKV is
      * restarted from it, and the final XLE latches the last data line. */
     lcd_ll_enable_output_hsync_in_porch_region(lcd_device, true);
-    lcd_ll_set_hsync_position(lcd_device, scan->latch_offset_clocks);
+    lcd_ll_set_hsync_position(lcd_device, scan->latch.latch_offset_clocks);
     lcd_ll_enable_auto_next_frame(lcd_device, false);
 
     /* Load the settings now. Otherwise the first scan's first frame starts on
