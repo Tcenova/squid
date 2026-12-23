@@ -1,5 +1,11 @@
 # ESP-IDF component manifest.
+version: "0.1.0"
 description: "squid: raw-parallel e-paper scan driver for ESP32-S31 (ESP32-S3 untested)"
 license: "MIT"
+targets:
+  - esp32s31
+  - esp32s3 # compiles only: the scan backend is a stub there
 dependencies:
-  idf: ">=5.5"
+  # The first release with ESP32-S31 support. The scan backend uses private
+  # ESP-IDF headers and DMA structures, so test a newer version before use.
+  idf: ">=6.1"

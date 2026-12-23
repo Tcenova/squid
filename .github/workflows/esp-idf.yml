@@ -1,0 +1,42 @@
+# Builds the examples and the kernel benchmark with ESP-IDF. Compile only:
+# nothing here runs on a chip. The ESP32-S3 builds check that the portable part
+# still compiles there; its scan backend is a stub (see README.md).
+name: ESP-IDF builds
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.project }} (${{ matrix.target }}, ESP-IDF ${{ matrix.idf }})
+    runs-on: ubuntu-latest
+    container: espressif/idf:${{ matrix.idf }}
+    strategy:
+      fail-fast: false
+      matrix:
+        idf: [v6.1, v6.1.1]
+        target: [esp32s31]
+        project: [examples/first_light, examples/scan_bringup, benchmarks/kernels]
+        include:
+          - {idf: v6.1, target: esp32s3, project: examples/first_light}
+          - {idf: v6.1, target: esp32s3, project: benchmarks/kernels}
+    steps:
+      # ESP-IDF names a component after its directory, so it must be "squid"
+      # whatever the repository (or a fork) is called.
+      - uses: actions/checkout@v4
+        with:
+          path: squid
+
+      - name: Build (warnings fail the job)
+        shell: bash
+        working-directory: squid
+        run: |
+          set -o pipefail
+          . "$IDF_PATH/export.sh"
+          idf.py -C "${{ matrix.project }}" set-target "${{ matrix.target }}"
+          idf.py -C "${{ matrix.project }}" build 2>&1 | tee build.log
+          ! grep "warning:" build.log

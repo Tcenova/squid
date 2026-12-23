@@ -40,7 +40,8 @@ calibration.
 | `tools/waveform_report.c` | prints what a waveform table does to each grey level |
 | `tools/doc_data.c`, `tools/doc_figures.py` | generate the figures in `docs/figures/` from squid's own code |
 | `docs/` | [how squid works](docs/architecture.md), [hardware accelerators](docs/hardware.md), [adding a board](docs/adding-a-board.md) |
-| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums, documentation figures up to date |
+| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums, documentation figures up to date; ESP-IDF builds of the examples and the kernel benchmark |
+| `CHANGELOG.md` | what changed in each version |
 
 ## Build and test on a PC
 
@@ -64,11 +65,13 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
 - **ESP-IDF:** squid is a component (`idf_component.yml`, `CMakeLists.txt` at
   the top level). Put the repository (for example as a git submodule) in your
   project's `components/` directory, or add its path to `EXTRA_COMPONENT_DIRS`
-  as the examples do.
+  as the examples do. Keep the directory name `squid`: ESP-IDF names a
+  component after its directory.
 - **PlatformIO:** `library.json` builds the core, the ESP backend and the
   vendored tables; add the repository as a library (`lib_deps` with a path or
   git URL).
-- **Requirements:** ESP-IDF 6.1 (the version tested), PSRAM enabled
+- **Requirements:** ESP-IDF 6.1 or newer (the first with ESP32-S31 support; 6.1
+  and 6.1.1 are tested), PSRAM enabled
   (`CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_USE_MALLOC=y`) for the image and frame
   buffers. The examples' `sdkconfig.defaults` show a working set.
 
@@ -163,7 +166,7 @@ If an update fails, the panel may show neither the old image nor the new one
 update a GC16 with `SQUID_UPDATE_DRIVE_ALL_PIXELS`.
 
 A display layer that updates often can keep the panel powered between updates
-(powering on takes about 85 ms on the Plus), as long as it powers off after a
+(powering on takes about 85 ms on the tested board), as long as it powers off after a
 short idle time and calls `check_power` before each update. A panel must never
 stay powered without being scanned for long.
 
@@ -183,6 +186,25 @@ stay powered without being scanned for long.
   frame at the panel's one frame period.
 
 To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
+
+## Known limits
+
+- **Tested on one board with one panel.** Check another panel's timing and
+  VCOM as [adding a board](docs/adding-a-board.md) describes before powering it.
+- **ESP32-S3:** no scan backend yet (see "Supported hardware").
+- **Private ESP-IDF parts.** The scan backend uses private ESP-IDF headers and
+  the layout of its DMA list items. It checks that layout when the scan is
+  created, but a newer ESP-IDF may still need changes here.
+- **Slow rendering lengthens an update.** If a frame is not ready in time, the
+  scan plays a frame of holds instead. No pixel is driven too long, but the
+  update takes one frame more (`late_frames` counts them).
+- **Interrupt latency.** Writing a rendered frame back from the cache goes
+  through `esp_cache_msync`, which masks interrupts on that core while it
+  works. Code that needs very low latency belongs on the other core.
+- **Pin levels after a stalled scan.** If the scan hardware stalls, squid stops
+  it and returns `SQUID_ERR_TIMING`. The levels the panel pins stop at have
+  not been measured, so switch the panel's outputs and power off on any
+  error, as the example above does.
 
 ## How an update works
 

@@ -1,6 +1,6 @@
 # Host build and unit tests, plus a check that the vendored waveform files
 # are unmodified and the documentation figures are current. The ESP-IDF builds
-# are not run here.
+# are in esp-idf.yml.
 name: host tests
 
 on:
