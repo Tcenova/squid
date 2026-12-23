@@ -24,6 +24,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(ESP_PLATFORM)
+#include "esp_heap_caps.h"
+#endif
+
 #include "boards/common/display/epdiy/epd_internals.h"
 #include "squid/squid_pixels.h"
 
@@ -108,6 +112,22 @@ static bool is_aligned(const void* pointer, uintptr_t alignment) {
     return ((uintptr_t)pointer & (alignment - 1)) == 0;
 }
 
+/*
+ * Zeroed memory for the small tables read on every frame: the engine itself
+ * (its lookup and gather tables), the per-row analysis and the row table. On
+ * ESP-IDF they go to internal RAM when it has room: otherwise an application
+ * whose malloc sends anything over a few KB to PSRAM (Arduino's S31 build
+ * does, above 4 KB) puts them where they compete in the data cache with the
+ * megabyte of image data each frame streams through. free() releases either.
+ */
+static void* allocate_fast(size_t size) {
+#if defined(ESP_PLATFORM)
+    void* memory = heap_caps_calloc(1, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    if (memory) return memory;
+#endif
+    return calloc(1, size);
+}
+
 /* 16-byte aligned allocation (vector loads need it). aligned_alloc wants the
  * size to be a multiple of the alignment. */
 static void* allocate_aligned(size_t size) {
@@ -143,7 +163,7 @@ squid_err_t squid_engine_create(const squid_engine_config_t* config, squid_engin
         }
     }
 
-    squid_engine_t* engine = calloc(1, sizeof(*engine));
+    squid_engine_t* engine = allocate_fast(sizeof(*engine));
     if (!engine) return SQUID_ERR_NO_MEM;
     engine->width = config->width;
     engine->height = config->height;
@@ -179,10 +199,10 @@ squid_err_t squid_engine_create(const squid_engine_config_t* config, squid_engin
             engine->engine_owns_transition_buffer = true;
         }
     }
-    engine->frame_row_table = malloc(sizeof(*engine->frame_row_table) * (size_t)config->height);
-    engine->all_hold_row = calloc(1, (size_t)engine->drive_row_bytes);
-    engine->row_spans = calloc((size_t)config->height, sizeof(*engine->row_spans));
-    engine->row_transitions = malloc(sizeof(*engine->row_transitions) * (size_t)config->height);
+    engine->frame_row_table = allocate_fast(sizeof(*engine->frame_row_table) * (size_t)config->height);
+    engine->all_hold_row = allocate_fast((size_t)engine->drive_row_bytes);
+    engine->row_spans = allocate_fast(sizeof(*engine->row_spans) * (size_t)config->height);
+    engine->row_transitions = allocate_fast(sizeof(*engine->row_transitions) * (size_t)config->height);
     if (config->row_copier) {
         engine->row_copier = config->row_copier;
         engine->band_buffer = config->band_buffer;
