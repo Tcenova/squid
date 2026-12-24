@@ -1,7 +1,7 @@
 {
   "name": "squid",
   "version": "0.1.0",
-  "description": "Raw-parallel e-paper scan driver for the ESP32-S31 (ESP32-S3 untested): waveform engine, vector render kernel and LCD_CAM scan backend.",
+  "description": "Raw-parallel e-paper scan driver for the ESP32-S31 (ESP32-S3 planned): waveform engine, vector render kernel and LCD_CAM scan backend.",
   "keywords": "epaper, eink, epd, parallel, esp32s31",
   "license": "MIT AND LGPL-3.0-only AND Apache-2.0",
   "frameworks": ["arduino", "espidf"],

@@ -1,6 +1,6 @@
 # ESP-IDF component manifest.
 version: "0.1.0"
-description: "squid: raw-parallel e-paper scan driver for ESP32-S31 (ESP32-S3 untested)"
+description: "squid: raw-parallel e-paper scan driver for ESP32-S31 (ESP32-S3 planned)"
 # squid itself is MIT; the vendored waveform tables it compiles are not all
 # (see "License" in README.md).
 license: "MIT AND LGPL-3.0-only AND Apache-2.0"

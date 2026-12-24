@@ -17,7 +17,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (1216 x 684 panel, called ED047TC2 or E0470A14-AF by the vendor; TPS65185 power chip). |
-| ESP32-S3 | **Not supported yet.** The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1), but the scan backend is ESP32-S31 only: on other targets it is a stub that returns `SQUID_ERR_UNSUPPORTED`. The vector kernels are S31 instructions too, so the S3 uses the plain C kernels. Nothing has run on an S3, and there is no S3 board file. |
+| ESP32-S3 | **Planned, not working yet.** The chip has what squid needs: LCD_CAM, MCPWM, DMA, and vector instructions that match the ones the S31 kernels use. Still missing: the scan backend (for now a stub that returns `SQUID_ERR_UNSUPPORTED`), a board file, and the S3 version of the vector kernels, so S3 builds use the plain C kernels. The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1); nothing has run on an S3. |
 
 ## Layout
 
@@ -197,7 +197,7 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
   multiple of 16 pixels (32 with a transition buffer).
 - **LCD_CAM is squid's alone.** The scan cannot share it with esp_lcd or a
   camera driver; `squid_scan_create` returns `SQUID_ERR_STATE` then.
-- **ESP32-S3:** no scan backend yet (see "Supported hardware").
+- **ESP32-S3:** planned; no scan backend yet (see "Supported hardware").
 - **Private ESP-IDF parts.** The scan backend uses private ESP-IDF headers and
   the layout of its DMA list items. It checks that layout when the scan is
   created, but a newer ESP-IDF may still need changes here.
