@@ -73,7 +73,7 @@ every frame alike and refuses such a table (`SQUID_ERR_ARG`).
 ## Safety rules for the power code
 
 A panel left powered while nothing scans it sits at a DC voltage, which can
-damage it. The included board file guards against this in four ways. A new
+damage it. squid guards against this in these ways. A new
 board should do the same:
 
 - **Switch the power chip off when the board is created.** If the power
@@ -82,6 +82,10 @@ board should do the same:
   with no scan.
 - **A power-on time limit.** A timer powers the panel off if it stays on
   longer than `power_on_limit_ms`, in case the display layer never does.
+- **VCOM off while the rails are held.** Keeping the rails up between updates
+  saves the power-up time, but only with the outputs disabled and VCOM off, so
+  that no voltage sits on the glass
+  (`squid_tps65185_power_set_vcom_enabled()`).
 - **Outputs off before the rails drop**, for at least the time the panel's
   datasheet gives.
 - **Power off on any error.** That includes a failed power-on: the included

@@ -357,6 +357,89 @@ static void test_time_limit_switches_the_panel_off(void) {
     squid_tps65185_power_destroy(power);
 }
 
+/* Rails held between updates with VCOM off. */
+static void test_vcom_off_while_the_rails_are_held(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    CHECK_EQUAL_INT(SQUID_ERR_STATE, squid_tps65185_power_set_vcom_enabled(power, true));
+    fake.slept_while_powering = 0; /* create switches off a chip that was left on */
+    ops.power_on(ops.context);
+    ops.set_output_enable(ops.context, true);
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_set_vcom_enabled(power, false));
+    CHECK(fake.rails_up && !fake.vcom_control && !fake.outputs_enabled);
+    CHECK_EQUAL_INT(0x2F, fake.registers[SQUID_TPS65185_REGISTER_ENABLE]);
+
+    /* A VCOM fault bit is no fault now, and calibration needs VCOM driven. */
+    fake.registers[SQUID_TPS65185_REGISTER_INTERRUPT_2] = SQUID_TPS65185_INTERRUPT_2_VCOM_FAULT;
+    CHECK_EQUAL_INT(SQUID_OK, ops.check_power(ops.context));
+    squid_tps65185_vcom_calibration_t calibration;
+    CHECK_EQUAL_INT(SQUID_ERR_STATE, squid_tps65185_power_calibrate_vcom(power, NULL, fake_scan_null_frames, NULL,
+                                                                     &calibration));
+
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_set_vcom_enabled(power, true));
+    CHECK(fake.rails_up && fake.vcom_control && !fake.outputs_enabled);
+    CHECK_EQUAL_INT(0x3F, fake.registers[SQUID_TPS65185_REGISTER_ENABLE]);
+    CHECK_EQUAL_INT(1200, vcom_register_millivolts());
+    CHECK_EQUAL_INT(1, fake.power_ups);
+
+    /* From the held state too, the power-down is complete and in order. */
+    squid_tps65185_power_set_vcom_enabled(power, false);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
+    CHECK(!fake.rails_up && !fake.wakeup);
+    CHECK_EQUAL_INT(0, fake.rails_dropped_enabled);
+    CHECK_EQUAL_INT(0, fake.slept_while_powering);
+    /* The next power-on drives VCOM again. */
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+    CHECK(fake.vcom_control);
+    squid_tps65185_power_destroy(power);
+}
+
+static void test_vcom_switch_failures_power_off(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    /* VCOM_CTRL cannot be lowered: the STANDBY bit takes everything down. */
+    ops.power_on(ops.context);
+    fake.lines_fail = true;
+    CHECK(squid_tps65185_power_set_vcom_enabled(power, false) != SQUID_OK);
+    CHECK(!fake.rails_up && !squid_tps65185_power_is_powered(power));
+    fake.lines_fail = false;
+
+    /* The rails dropped while VCOM was off. */
+    ops.power_on(ops.context);
+    squid_tps65185_power_set_vcom_enabled(power, false);
+    fake.power_good_fails = true;
+    CHECK_EQUAL_INT(SQUID_ERR_POWER, squid_tps65185_power_set_vcom_enabled(power, true));
+    CHECK(!fake.rails_up && !fake.vcom_control);
+    fake.power_good_fails = false;
+
+    /* A rail undervoltage while VCOM was off. */
+    ops.power_on(ops.context);
+    squid_tps65185_power_set_vcom_enabled(power, false);
+    fake.registers[SQUID_TPS65185_REGISTER_INTERRUPT_2] = SQUID_TPS65185_INTERRUPT_2_VPOS_UNDERVOLTAGE;
+    CHECK_EQUAL_INT(SQUID_ERR_POWER, squid_tps65185_power_set_vcom_enabled(power, true));
+    CHECK(!fake.rails_up);
+    squid_tps65185_power_destroy(power);
+}
+
+/* Updates in quick succession must not run into the limit, a hung task must. */
+static void test_vcom_switching_restarts_the_time_limit(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
+    ops.power_on(ops.context);
+    for (int update = 0; update < 10; update++) {
+        CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_set_vcom_enabled(power, true)); /* already on the first time */
+        advance_time_us(4000000);
+        CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_set_vcom_enabled(power, false));
+        advance_time_us(4000000);
+    }
+    CHECK(fake.rails_up);
+    CHECK_EQUAL_INT(1, fake.power_ups);
+    advance_time_us(6100000); /* 10 s after the last call */
+    CHECK(!fake.rails_up && !squid_tps65185_power_is_powered(power));
+    CHECK_EQUAL_INT(SQUID_ERR_STATE, squid_tps65185_power_set_vcom_enabled(power, true));
+    squid_tps65185_power_destroy(power);
+}
+
 static void test_fault_powers_off(void) {
     squid_tps65185_power_t* power = create_power();
     squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
@@ -493,6 +576,9 @@ int main(void) {
     RUN_TEST(test_power_on_then_off);
     RUN_TEST(test_failed_power_on_retries_and_ends_off);
     RUN_TEST(test_time_limit_switches_the_panel_off);
+    RUN_TEST(test_vcom_off_while_the_rails_are_held);
+    RUN_TEST(test_vcom_switch_failures_power_off);
+    RUN_TEST(test_vcom_switching_restarts_the_time_limit);
     RUN_TEST(test_fault_powers_off);
     RUN_TEST(test_power_off_falls_back_to_the_standby_bit);
     RUN_TEST(test_power_off_that_fails_is_retried);

@@ -16,6 +16,10 @@
  * no scan. Creating the object therefore switches the chip off first, and a
  * timer switches it off if it stays on longer than `power_on_limit_ms`.
  *
+ * Holding the rails between updates saves the power-up time (most of it is
+ * the wait after WAKEUP). Switch VCOM off meanwhile with
+ * squid_tps65185_power_set_vcom_enabled(), so no voltage sits on the glass.
+ *
  * SPDX-License-Identifier: MIT
  */
 #pragma once
@@ -41,7 +45,9 @@ typedef struct {
     void (*set_output_enable)(void* context, bool enabled);
 
     int vcom_millivolts;         /**< VCOM magnitude to drive; required */
-    uint32_t power_on_limit_ms;  /**< the panel is switched off after this long powered; 0: 10 s */
+    /** The panel is switched off this long after power_on or the last
+     * squid_tps65185_power_set_vcom_enabled(); 0: 10 s. */
+    uint32_t power_on_limit_ms;
     uint32_t wakeup_settle_ms;   /**< from WAKEUP to the first register access; 0: 50 ms */
     uint32_t output_disable_us;  /**< from outputs off to the rails dropping; 0: 12 us */
     uint8_t up_sequence_order;   /**< UPSEQ0; 0: 0xE4 */
@@ -95,6 +101,26 @@ squid_err_t squid_tps65185_power_read_status(squid_tps65185_power_t* power,
  * (the control lines and the chip's STANDBY bit) keeps this true and is retried
  * every 100 ms from the limit timer. */
 bool squid_tps65185_power_is_powered(const squid_tps65185_power_t* power);
+
+/**
+ * Switches VCOM off or on while the rails stay up. For a display layer that
+ * holds the rails between updates:
+ *
+ *   power_on(), set_output_enable(true), scan,
+ *   set_vcom_enabled(false)            outputs off, then VCOM off
+ *   ... no update, rails up ...
+ *   check_power(), set_vcom_enabled(true), set_output_enable(true), scan, ...
+ *
+ * power_on leaves VCOM on. Switching off also disables the outputs; switching
+ * on leaves them disabled and takes about 2 ms. Each successful call starts
+ * the `power_on_limit_ms` time limit again, also when VCOM is already in that
+ * state, so the limit must be longer than the hold plus one update.
+ *
+ * Returns SQUID_ERR_STATE when the panel is not powered. After any other error
+ * the panel has been powered off (or that is being retried, see
+ * squid_tps65185_power_is_powered).
+ */
+squid_err_t squid_tps65185_power_set_vcom_enabled(squid_tps65185_power_t* power, bool enabled);
 
 /**
  * Sets the VCOM magnitude to drive (1200 means -1.20 V). Takes effect at

@@ -58,6 +58,7 @@ typedef struct {
 /** ENABLE: V3P3, VCOM, VDDH, VPOS, VEE and VNEG on (what the tested board's
  * vendor firmware writes). */
 #define SQUID_TPS65185_ENABLE_ALL_RAILS 0x3F
+#define SQUID_TPS65185_ENABLE_VCOM 0x10 /**< ENABLE: VCOM_EN, the VCOM amplifier's bit */
 
 /** ENABLE: STANDBY set, every enable cleared. The rails power down in the
  * DWNSEQx order, as on a falling PWRUP (datasheet section 8.3.1, power-down;

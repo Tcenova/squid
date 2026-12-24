@@ -13,7 +13,8 @@ First release.
 - ESP32-S31 scan backend: LCD_CAM, GDMA and MCPWM generate every panel signal
   without the CPU. Queued frames play back to back at a fixed period.
 - TPS65185 power chip: power-up and power-down order, fault check, a limit on
-  how long the panel stays powered, and VCOM calibration.
+  how long the panel stays powered, VCOM off between updates, and VCOM
+  calibration.
 - One board file, for the board squid is tested on.
 - PC simulator, unit tests, examples and benchmarks.
 

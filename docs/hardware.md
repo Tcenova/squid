@@ -281,6 +281,8 @@ squid uses the chip's features:
 - **Power sequencing** (datasheet SLVSAQ8G): wake up, set the rail order,
   raise PWRUP, wait for PWR_GOOD, enable the rails, set VCOM, wait until
   every rail reports good.
+- **VCOM switching**: VCOM can be off while the rails stay up between
+  updates, which saves the power-up time of the next one.
 - **Fault reporting**: the INT1 and INT2 registers latch thermal shutdown,
   undervoltage and VCOM faults, and reading them clears them. squid clears
   them after power-up, so `check_power()` sees only faults since then.

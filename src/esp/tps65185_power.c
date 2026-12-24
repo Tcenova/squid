@@ -31,6 +31,9 @@ static const char* TAG = "squid_power";
 /* A power-off that could not be written is tried again this often, from the
  * limit timer, until it gets through. */
 #define POWER_OFF_RETRY_MS 100
+/* From switching VCOM on to driving pixels. The datasheet gives no settling
+ * time for the VCOM amplifier; this value is a choice, not a specification. */
+#define VCOM_SETTLE_MS 2
 
 /* VCOM measurement: null frames scanned between checks for the result
  * (4 frames are 47 ms at 85 Hz). */
@@ -41,6 +44,7 @@ struct squid_tps65185_power {
     SemaphoreHandle_t power_lock;       /* power_on / power_off / the limit timer */
     esp_timer_handle_t power_limit_timer; /* power-on limit, then power-off retries */
     bool powered;                       /* the rails are, or may still be, up */
+    bool vcom_enabled;                  /* VCOM is driven (only while powered) */
     bool power_off_failing;             /* the last power-off did not get through */
     bool destroying;                    /* set by destroy: the timer is no longer re-armed */
     int64_t power_timer_due_us;         /* when the armed timer is due (a callback that
@@ -120,6 +124,7 @@ static squid_err_t power_off_locked(squid_tps65185_power_t* power) {
     if (power->power_off_failing) ESP_LOGW(TAG, "power-off got through");
     power->power_off_failing = false;
     power->powered = false;
+    power->vcom_enabled = false;
     return SQUID_OK;
 }
 
@@ -206,6 +211,7 @@ static squid_err_t power_on(void* context) {
     }
     if (result == SQUID_OK) {
         power->powered = true;
+        power->vcom_enabled = true;
         /* No limit, no power: the rails never stay up unguarded. */
         result = arm_power_timer(power, power->config.power_on_limit_ms);
         if (result != SQUID_OK) {
@@ -357,6 +363,10 @@ static squid_err_t check_power(void* context) {
     bool power_good_pin = false;
     uint8_t interrupt_1 = 0;
     uint8_t interrupt_2 = 0;
+    /* A VCOM fault bit means nothing while VCOM is switched off. */
+    const uint8_t interrupt_2_faults = power->vcom_enabled
+                                           ? SQUID_TPS65185_INTERRUPT_2_FAULTS
+                                           : SQUID_TPS65185_INTERRUPT_2_FAULTS & ~SQUID_TPS65185_INTERRUPT_2_VCOM_FAULT;
     squid_err_t bus_result = power->config.read_power_good(power->config.context, &power_good_pin);
     if (bus_result == SQUID_OK) {
         bus_result = squid_tps65185_read_register(&power->config.chip,
@@ -373,7 +383,7 @@ static squid_err_t check_power(void* context) {
         ESP_LOGE(TAG, "power status not readable: powering off");
         result = SQUID_ERR_POWER;
     } else if (!power_good_pin || (interrupt_1 & SQUID_TPS65185_INTERRUPT_1_FAULTS) ||
-               (interrupt_2 & SQUID_TPS65185_INTERRUPT_2_FAULTS)) {
+               (interrupt_2 & interrupt_2_faults)) {
         ESP_LOGE(TAG, "power fault (PWR_GOOD pin %d, INT1 0x%02X, INT2 0x%02X): powering off",
                  power_good_pin, interrupt_1, interrupt_2);
         result = SQUID_ERR_POWER;
@@ -430,6 +440,67 @@ squid_err_t squid_tps65185_power_read_status(squid_tps65185_power_t* power,
     return result;
 }
 
+/* VCOM on with the rails up: VCOM_CTRL and ENABLE's VCOM_EN together, since the
+ * datasheet does not say which of the two is enough. Caller holds power_lock. */
+static squid_err_t vcom_on_locked(squid_tps65185_power_t* power) {
+    /* The rails may have dropped since the last update. */
+    bool power_good = false;
+    squid_err_t result = power->config.read_power_good(power->config.context, &power_good);
+    if (result != SQUID_OK) return result;
+    if (!power_good) return SQUID_ERR_POWER;
+    result = squid_tps65185_write_register(&power->config.chip, SQUID_TPS65185_REGISTER_ENABLE,
+                                           SQUID_TPS65185_ENABLE_ALL_RAILS);
+    if (result == SQUID_OK) result = set_control_lines(power, true, true, true);
+    if (result != SQUID_OK) return result;
+    delay_at_least_ms(VCOM_SETTLE_MS);
+    /* A real VCOM fault takes the rails down, which PWR_GOOD shows. With the
+     * rails still up, VCOMF only recorded the switching: reading INT2 clears
+     * it. The other faults always count. */
+    result = power->config.read_power_good(power->config.context, &power_good);
+    if (result != SQUID_OK) return result;
+    if (!power_good) return SQUID_ERR_POWER;
+    uint8_t interrupt_2 = 0;
+    result = squid_tps65185_read_register(&power->config.chip, SQUID_TPS65185_REGISTER_INTERRUPT_2, &interrupt_2);
+    if (result != SQUID_OK) return result;
+    if (interrupt_2 & SQUID_TPS65185_INTERRUPT_2_FAULTS & ~SQUID_TPS65185_INTERRUPT_2_VCOM_FAULT) {
+        ESP_LOGE(TAG, "power fault while VCOM was off (INT2 0x%02X)", interrupt_2);
+        return SQUID_ERR_POWER;
+    }
+    return SQUID_OK;
+}
+
+/* VCOM off, rails kept up. Caller holds power_lock. */
+static squid_err_t vcom_off_locked(squid_tps65185_power_t* power) {
+    power->config.set_output_enable(power->config.context, false);
+    esp_rom_delay_us(power->config.output_disable_us);
+    squid_err_t result = set_control_lines(power, true, true, false);
+    if (result != SQUID_OK) return result;
+    return squid_tps65185_write_register(&power->config.chip, SQUID_TPS65185_REGISTER_ENABLE,
+                                         SQUID_TPS65185_ENABLE_ALL_RAILS & ~SQUID_TPS65185_ENABLE_VCOM);
+}
+
+squid_err_t squid_tps65185_power_set_vcom_enabled(squid_tps65185_power_t* power, bool enabled) {
+    if (!power) return SQUID_ERR_ARG;
+    xSemaphoreTake(power->power_lock, portMAX_DELAY);
+    squid_err_t result = SQUID_OK;
+    if (!power->powered || power->power_off_failing) {
+        result = SQUID_ERR_STATE;
+        goto done;
+    }
+    if (enabled != power->vcom_enabled) {
+        result = enabled ? vcom_on_locked(power) : vcom_off_locked(power);
+        if (result == SQUID_OK) power->vcom_enabled = enabled;
+    }
+    if (result == SQUID_OK) result = arm_power_timer(power, power->config.power_on_limit_ms);
+    if (result != SQUID_OK) {
+        ESP_LOGE(TAG, "VCOM not switched %s: powering off", enabled ? "on" : "off");
+        power_off_locked(power);
+    }
+done:
+    xSemaphoreGive(power->power_lock);
+    return result;
+}
+
 bool squid_tps65185_power_is_powered(const squid_tps65185_power_t* power) {
     return power && power->powered;
 }
@@ -456,8 +527,9 @@ squid_err_t squid_tps65185_power_measure_vcom(squid_tps65185_power_t* power, int
     /* The lock is held only around each I2C step, not while frames scan, so
      * the power-on limit timer can still switch the panel off. */
     xSemaphoreTake(power->power_lock, portMAX_DELAY);
-    squid_err_t result = power->powered ? squid_tps65185_float_vcom(&power->config.chip, averaging_code)
-                                      : SQUID_ERR_STATE;
+    squid_err_t result = power->powered && power->vcom_enabled
+                             ? squid_tps65185_float_vcom(&power->config.chip, averaging_code)
+                             : SQUID_ERR_STATE;
     xSemaphoreGive(power->power_lock);
     if (result == SQUID_OK && settle_frames > 0) result = scan_null_frames(scanner_context, settle_frames);
     if (result == SQUID_OK) {
@@ -520,7 +592,7 @@ squid_err_t squid_tps65185_power_calibrate_vcom(squid_tps65185_power_t* power,
         return SQUID_ERR_ARG;
     }
     memset(calibration_out, 0, sizeof(*calibration_out));
-    if (!power->powered) return SQUID_ERR_STATE;
+    if (!power->powered || !power->vcom_enabled) return SQUID_ERR_STATE;
 
     const int configured_millivolts = power->config.vcom_millivolts;
     const int64_t start_us = esp_timer_get_time();
