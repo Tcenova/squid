@@ -65,15 +65,13 @@
 #define PIE_MOVX_W_SAR(value) __asm__ volatile("esp.movx.w.sar %0" : : "r"(value))
 
 /* TRM 4.7.2.355: each 32-bit lane: qa.word[i] = qx.word[i] << SAR[5:0].
- * On the S31 the result saturates when bits are shifted out (measured in
- * kernel_bench; the TRM syntax has a "sat" operand), and the model saturates
- * the same way: a lane whose set bits would be shifted out becomes all ones. */
+ * The result saturates: a lane whose set bits would be shifted out becomes all
+ * ones. */
 #define PIE_VSL_32(qa, qx) __asm__ volatile("esp.vsl.u32 q" #qa ", q" #qx)
 
 /* TRM 4.7.2.346: each 32-bit lane: qa.word[i] = qx.word[i] >> SAR[5:0]. The
- * text there says the shift is arithmetic, the Operation shows an unsigned
- * shift; the model shifts in zeros. analysis_vector.c masks those bits off,
- * so it is correct either way. */
+ * TRM is unclear on whether zeros or sign bits are shifted in (the model uses
+ * zeros), so callers must mask those bits off. */
 #define PIE_VSR_U32(qa, qx) __asm__ volatile("esp.vsr.u32 q" #qa ", q" #qx)
 
 /* TRM 4.7.2.287: every 32-bit lane of qu = load32(pointer); pointer += increment */

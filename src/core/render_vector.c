@@ -19,9 +19,6 @@
  *   Two byte-unzips move the low byte of every lane together, and the low
  *   64 bits are stored.
  *
- * 47 vector instructions per 32 pixels, about 1.5 per pixel, against about
- * 7.6 for the scalar kernels on this core.
- *
  * SPDX-License-Identifier: MIT
  */
 #include "kernels.h"

@@ -183,18 +183,13 @@ typedef struct {
 } squid_tps65185_vcom_calibration_config_t;
 
 /**
- * Defaults, about 7 s at 85 Hz. On the tested panel these three levels drifted
- * +120 / +50 / 0 mV (estimate 2076 mV, worst residual 5 mV), and an optical
- * check on the same panel agreed to about 0.1 V. 150 floating frames move the backplane about 20 % of the
- * way to the kick-back level, so one 10 mV reading step is about 50 mV of
- * estimate per point; the fit over three points does better.
+ * Defaults: about 7 s at 85 Hz.
  *
- * The crossing error limit is 75 mV: calibrations of the tested panel gave 27
- * to 40, simulated ones with 3 mV of noise on every 10 mV reading exceed it in
- * at most 0.2 % of runs. It rejects the misreadings that move the estimate
- * most, a flattened line above all. It cannot catch all of them: with three
- * points, one drift read 50 mV low at the last level still passes and puts
- * the estimate 140 mV low.
+ * The chip reads in 10 mV steps, and 150 floating frames move the backplane only
+ * part of the way to the kick-back level, so one step is a larger error in a
+ * point's estimate; more float_frames reduce it. The crossing error limit
+ * rejects most misreadings but not all: a single wrong reading can still pass
+ * with an estimate more than 100 mV off.
  */
 #define SQUID_TPS65185_VCOM_CALIBRATION_DEFAULTS                                    \
     {                                                                               \

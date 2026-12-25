@@ -14,21 +14,12 @@
 extern "C" {
 #endif
 
-/** epdiy's ED047TC1 table, as in epdiy. squid_engine_update refuses all of it
- * (SQUID_ERR_ARG): every mode has per-phase times (0.8 to 100 us per row), and
- * its pushes depend on them. For inspection only until the scan supports them. */
+/** The ED047TC1 table. For inspection only: every mode has per-phase times, so
+ * squid_engine_update refuses it (SQUID_ERR_ARG). */
 const squid_waveform_t* squid_waveform_epdiy_ED047TC1(void);
-/** epdiy's ED047TC2 table as Metalio modified it: one more DU phase at the
- * highest temperature range, per-phase times on one GC16 and one GL16 range (PROVENANCE.md).
- *
- * Its tables cover 15 to 38 °C. The vendored file pairs them with the wrong
- * temperatures; squid corrects that.
- *
- * squid_engine_update refuses GL16 at 24-26 °C and GC16 from 33 °C up
- * (SQUID_ERR_ARG): those are the two tables Metalio added per-phase times to.
- * The comments there say the change is meant, but not what it was tested on,
- * and Metalio's own display code does not apply the times, so squid neither
- * guesses nor drops them. */
+/** The ED047TC2 table, for 15 to 38 °C. It differs from epdiy's original (see
+ * PROVENANCE.md). GL16 at 24-26 °C and GC16 from 33 °C up have per-phase times,
+ * so squid_engine_update refuses them (SQUID_ERR_ARG). */
 const squid_waveform_t* squid_waveform_epdiy_ED047TC2(void);
 
 #ifdef __cplusplus

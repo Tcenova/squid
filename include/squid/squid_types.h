@@ -1,8 +1,7 @@
 /** @file
  * squid: common types shared by every module.
  *
- * Glossary of panel signal names used throughout the library (they are the
- * names printed on e-paper datasheets, so the code keeps them):
+ * Panel signal names used throughout the library, as in e-paper datasheets:
  *   XCL   source-driver pixel clock: one bus word per rising edge
  *   XSTL  source-driver start pulse: low while a row's data is on the bus
  *   XLE   source-driver latch enable: latches the shifted row into the outputs
@@ -49,8 +48,7 @@ typedef struct {
 
 /**
  * Drive code: what one pixel's source-driver output does during one frame.
- * Two bits per pixel, with the same meaning as in the epdiy waveform tables.
- * The fourth value (3) is not produced by squid; panels treat it as hold.
+ * Two bits per pixel, as in the waveform tables. The value 3 is never produced.
  */
 enum {
     SQUID_DRIVE_HOLD = 0,           /**< no voltage: the pixel keeps its state */
@@ -66,7 +64,7 @@ enum {
 typedef enum {
     /** byte = code0 | code1 << 2 | code2 << 4 | code3 << 6 */
     SQUID_PACKING_FIRST_PIXEL_LOW_BITS = 0,
-    /** byte = code0 << 6 | code1 << 4 | code2 << 2 | code3   (the tested ESP32-S31 board) */
+    /** byte = code0 << 6 | code1 << 4 | code2 << 2 | code3 */
     SQUID_PACKING_FIRST_PIXEL_HIGH_BITS = 1,
 } squid_code_packing_t;
 
@@ -74,7 +72,7 @@ typedef enum {
  * @name Gray levels
  * Gray levels in 4-bit images (target images and the glass state): two pixels
  * per byte, the even-numbered pixel in the LOW nibble, 0 = black, 15 = white.
- * This is the epdiy convention, and the waveform tables are indexed by it.
+ * The waveform tables are indexed by these levels.
  * @{
  */
 #define SQUID_LEVEL_BLACK 0  /**< darkest gray level */

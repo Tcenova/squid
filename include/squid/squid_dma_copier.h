@@ -10,8 +10,7 @@
  * Alignment: with a burst of B bytes (burst_bytes below), source,
  * destination and size of every copy should be multiples of B; otherwise
  * esp_async_memcpy rejects the copy and the update ends with SQUID_ERR_IO. For
- * the engine that means: band_buffer aligned to B, and width a multiple of B
- * (1216 = 19 * 64, so B = 64 works for the tested 1216-pixel-wide panel).
+ * the engine that means: band_buffer aligned to B, and width a multiple of B.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -28,8 +27,8 @@ typedef struct squid_dma_copier squid_dma_copier_t;
 
 /**
  * Creates the copier. `max_outstanding` is the most copies in flight at once
- * (the engine's band_slots; a copy past it is refused with SQUID_ERR_IO); `burst_bytes` the DMA burst (16, 32 or 64; 64 is
- * fastest). Returns SQUID_ERR_NO_MEM or SQUID_ERR_IO (no DMA channel) on failure.
+ * (the engine's band_slots; a copy past it is refused with SQUID_ERR_IO);
+ * `burst_bytes` the DMA burst (16, 32 or 64; 64 is fastest). Returns SQUID_ERR_NO_MEM or SQUID_ERR_IO (no DMA channel) on failure.
  */
 squid_err_t squid_dma_copier_create(int max_outstanding, int burst_bytes, squid_dma_copier_t** copier_out);
 

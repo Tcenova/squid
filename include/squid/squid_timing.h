@@ -39,8 +39,7 @@ typedef struct {
     uint16_t latch_enable_clocks; /**< XLE high time */
     uint16_t back_porch_clocks;   /**< from the end of XLE to the first data clock */
     uint16_t dummy_clocks;        /**< extra clocks after the data, before the next XLE */
-    bool round_line_to_whole_us;  /**< round the line period up to whole microseconds,
-                                     as epdiy does (its gate-clock generator counts µs) */
+    bool round_line_to_whole_us;  /**< round the line period up to whole microseconds */
 
     /** Vertical timing, in lines. */
     uint8_t lead_in_lines;  /**< lines from SPV to the first data row */
@@ -122,8 +121,8 @@ squid_err_t squid_timing_place_latch(const squid_panel_timing_t* panel, const sq
                                  squid_timing_report_t* report_out);
 
 /** Panel presets. The source of every number is documented in src/core/panels.c. */
-extern const squid_panel_timing_t squid_panel_ED047TC2_1216; /**< Metalio E-Ink4-Plus glass (also called E0470A14-AF) */
-extern const squid_panel_timing_t squid_panel_ED047TC1;      /**< 960 x 540, from its datasheet */
+extern const squid_panel_timing_t squid_panel_ED047TC2_1216; /**< 1216 x 684, also called E0470A14-AF */
+extern const squid_panel_timing_t squid_panel_ED047TC1;      /**< 960 x 540 */
 
 #ifdef __cplusplus
 }

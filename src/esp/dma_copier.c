@@ -17,8 +17,7 @@
 #include "freertos/semphr.h"
 #include "soc/soc_caps.h"
 
-/* A band of 24 rows of 1216 bytes takes ~0.2 ms at the measured 166 MB/s:
- * anything this long means the DMA is stuck. */
+/* A band takes well under 1 ms: anything this long means the DMA is stuck. */
 #define COPY_TIMEOUT_MS 100
 
 struct squid_dma_copier {

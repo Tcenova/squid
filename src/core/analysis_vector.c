@@ -11,14 +11,11 @@
  *   q0 = target bytes, q1 = glass bytes
  *   even pixels: ((target & 0x0F) << 4) | (glass & 0x0F)   -> q2
  *   odd pixels:  (target & 0xF0) | ((glass >> 4) & 0x0F)   -> q4
- *   The shifts are on 32-bit lanes. The left shift saturates on this core
- *   (measured: 0xF0F0FFFF << 4 gave 0xFFFFFFFF; the TRM lists a "sat"
- *   operand for ESP.VSL.U32), so the target is masked before it is shifted
- *   and the top bits are then zero. The right shift is masked after.
+ *   The shifts are on 32-bit lanes. The left shift saturates, so the target is
+ *   masked before it. The right shift is masked after.
  *   byte-zip q2 with q4 -> pixels 0..15 in q2, 16..31 in q4, stored in order.
  *
- * 13 vector instructions per 32 pixels. The plain C version is
- * squid_build_transition_row (pixels.c).
+ * The plain C version is squid_build_transition_row (pixels.c).
  *
  * SPDX-License-Identifier: MIT
  */

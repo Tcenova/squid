@@ -9,7 +9,7 @@
 #define NANOSECONDS_PER_SECOND 1000000000ull
 #define MICROSECONDS_PER_SECOND 1000000ull
 
-/* CKV high time is rounded up to this step, as epdiy does. */
+/* CKV high time is rounded up to this step. */
 #define GATE_CLOCK_STEP_NS 100u
 
 /* SPV setup aimed for when the caller does not choose XLE's place: well above
@@ -39,7 +39,7 @@ static uint32_t clocks_to_ns(uint64_t clock_count, uint32_t pixel_clock_hz) {
 
 /*
  * Line length in pixel clocks before any frame-rate stretching.
- * With round_line_to_whole_us this reproduces epdiy's LCD driver arithmetic:
+ * With round_line_to_whole_us:
  * line_us = (clocks - 1) / pixel_clock in whole microseconds, plus one.
  */
 static uint32_t unstretched_line_clocks(const squid_panel_timing_t* panel, uint32_t pixel_clock_hz,

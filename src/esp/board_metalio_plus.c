@@ -1,6 +1,6 @@
 /*
  * squid: Metalio E-Ink4-Plus board. See squid_board_metalio_plus.h for the
- * pin map, the power sequence and where they come from.
+ * pin map.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -37,12 +37,12 @@ static const char* TAG = "squid_metalio";
 
 #define I2C_TIMEOUT_MS 20
 
-/* TPS65185 power-up sequence (UPSEQ0, UPSEQ1) of the vendor firmware. */
+/* TPS65185 power-up sequence (UPSEQ0, UPSEQ1). */
 #define POWER_UP_RAIL_ORDER 0xE4
 #define POWER_UP_RAIL_DELAYS 0x55
-/* The vendor firmware waits this long after WAKEUP before using I2C. */
+/* From WAKEUP to the first I2C access. */
 #define WAKEUP_SETTLE_MS 50
-/* E0470A14-AF section 6.1: XOE low at least 12 µs before the rails drop. */
+/* XOE must be low at least this long before the rails drop (E0470A14-AF, 6.1). */
 #define OUTPUT_DISABLE_BEFORE_RAILS_US 12
 
 struct squid_metalio_plus {

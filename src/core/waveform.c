@@ -27,11 +27,6 @@ static uint8_t decode_drive_code(const uint8_t* bytes_of_phase, uint8_t transiti
  * Choose a temperature range: the one containing the temperature, or the
  * nearest one when the temperature is outside every range. Ranges are
  * half-open [min, max), except that the last range also includes its max.
- *
- * Note: epdiy's waveform_temp_range_index() advances while `min < temp`, which
- * lands one range too high (7 °C with ranges [0,5) [5,10) [10,15) picks
- * [10,15)). squid picks [5,10). Single-range tables, which is every Metalio
- * table, behave the same either way.
  */
 static int choose_temperature_range(const EpdWaveform* waveform, int temperature_celsius) {
     int range_count = waveform->num_temp_ranges;

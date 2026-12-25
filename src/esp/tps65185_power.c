@@ -31,12 +31,11 @@ static const char* TAG = "squid_power";
 /* A power-off that could not be written is tried again this often, from the
  * limit timer, until it gets through. */
 #define POWER_OFF_RETRY_MS 100
-/* From switching VCOM on to driving pixels. The datasheet gives no settling
- * time for the VCOM amplifier; this value is a choice, not a specification. */
+/* From switching VCOM on to driving pixels. Chosen: the datasheet gives no
+ * settling time. */
 #define VCOM_SETTLE_MS 2
 
-/* VCOM measurement: null frames scanned between checks for the result
- * (4 frames are 47 ms at 85 Hz). */
+/* VCOM measurement: null frames scanned between checks for the result. */
 #define VCOM_MEASUREMENT_FRAMES_PER_POLL 4
 
 struct squid_tps65185_power {

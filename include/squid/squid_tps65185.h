@@ -10,9 +10,8 @@
  *   VCOM_CTRL  high: drive VCOM
  *   PWR_GOOD   output: high when all rails are up
  *
- * How those lines are wired is board specific (on the tested board they
- * hang off an I2C port expander), so this file only does the register
- * side; squid_tps65185_power.h sequences the lines through the board.
+ * How those lines are wired is board specific, so this file only does the
+ * register side; squid_tps65185_power.h sequences the lines through the board.
  *
  * Registers are reached through an squid_tps65185_t: two functions that read
  * and write one register. squid_tps65185_on_i2c_device() makes one for an
@@ -55,14 +54,12 @@ typedef struct {
 #define SQUID_TPS65185_REGISTER_POWER_GOOD 0x0F     /**< PG: one power-good bit per rail */
 #define SQUID_TPS65185_REGISTER_REVISION 0x10       /**< REVID: chip revision */
 
-/** ENABLE: V3P3, VCOM, VDDH, VPOS, VEE and VNEG on (what the tested board's
- * vendor firmware writes). */
+/** ENABLE: V3P3, VCOM, VDDH, VPOS, VEE and VNEG on. */
 #define SQUID_TPS65185_ENABLE_ALL_RAILS 0x3F
 #define SQUID_TPS65185_ENABLE_VCOM 0x10 /**< ENABLE: VCOM_EN, the VCOM amplifier's bit */
 
 /** ENABLE: STANDBY set, every enable cleared. The rails power down in the
- * DWNSEQx order, as on a falling PWRUP (datasheet section 8.3.1, power-down;
- * the bit table in 8.6.2 repeats the ACTIVE text by mistake). */
+ * DWNSEQx order, as on a falling PWRUP (datasheet section 8.3.1). */
 #define SQUID_TPS65185_ENABLE_STANDBY 0x40
 
 /** POWER_GOOD: the bits that must all be set once the rails are up. */
@@ -76,8 +73,7 @@ typedef struct {
 #define SQUID_TPS65185_VCOM2_ACQUIRE 0x80        /**< ACQ: start a kick-back measurement */
 #define SQUID_TPS65185_VCOM2_HIGH_IMPEDANCE 0x20 /**< HiZ: disconnect the VCOM amplifier */
 #define SQUID_TPS65185_VCOM2_AVERAGE_SHIFT 3     /**< AVG[1:0]: 0 = 1, 1 = 2, 2 = 4, 3 = 8 */
-/* Bit 6 (PROG) writes VCOM into the chip's nonvolatile memory. squid never
- * sets it: the measured value is only used for the current session. */
+/* Bit 6 (PROG) writes VCOM into the chip's nonvolatile memory. squid never sets it. */
 
 /* INT1 bits (datasheet SLVSAQ8G, INT1 register table). Reading INT1 clears them. */
 #define SQUID_TPS65185_INTERRUPT_1_TEMPERATURE_CHANGE 0x80 /**< DTX: thermistor changed by 2 °C or more */

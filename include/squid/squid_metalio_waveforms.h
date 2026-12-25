@@ -19,19 +19,17 @@ extern "C" {
 /** Builds the tables that are generated at run time; safe to call more than once. */
 void squid_metalio_waveforms_init(void);
 
-/** MY_WAVEFORM: DU, GC16 and GL16, the default set Metalio's firmware uses for
- * the Metalio E-Ink4-Plus glass (E0470A14_AF). Call squid_metalio_waveforms_init()
- * first: part of it is generated at run time.
+/** MY_WAVEFORM: DU, GC16 and GL16 for squid_panel_ED047TC2_1216. Call
+ * squid_metalio_waveforms_init() first.
  *
- * Not the panel maker's waveform: Metalio's display list (displays.c) calls it
- * "an experimental table until the factory LUT is supplied". It works on the
- * tested device; its long-term effect on the panel is not confirmed. */
+ * Experimental, not the panel maker's waveform: its long-term effect on the
+ * panel is not confirmed. */
 const squid_waveform_t* squid_waveform_metalio(void);
 /** The trimmed (shorter) set, cut from MY_WAVEFORM by code; NULL if init could not allocate it. */
 const squid_waveform_t* squid_waveform_metalio_fast(void);
-/** The short DU table: hand-written in code (7-8 frames), not studio data. */
+/** The short DU table (7-8 frames). */
 const squid_waveform_t* squid_waveform_metalio_short_du(void);
-/** The eight-gray table (my_gray8_*: mindreset, Apache-2.0, shipped by Metalio). */
+/** The eight-gray table (Apache-2.0). */
 const squid_waveform_t* squid_waveform_metalio_gray8(void);
 
 #ifdef __cplusplus

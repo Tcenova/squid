@@ -13,7 +13,7 @@
  *   - GPIO8..15 are the direct (IO_MUX function 3) pads of LCD data 0..7
  *     (soc/io_mux_reg.h).
  *   - One pixel clock per byte with the data-only phase (no dummy byte, unlike
- *     the ESP32-S3); seen on hardware with examples/scan_bringup.
+ *     the ESP32-S3).
  *
  * SPDX-License-Identifier: MIT
  */
@@ -69,9 +69,8 @@ static const char* TAG = "squid";
 
 /*
  * Time from an XLE edge on the pin to the CKV timer's reset: the GPIO input
- * synchronizer and the timer's sync logic. Measured on the ESP32-S31 with the
- * bring-up app (both CKV edges came 50-62 ns late); taken off both compare
- * points so the edges land where the timing asks.
+ * synchronizer and the timer's sync logic (measured: 50-62 ns). Taken off both
+ * compare points so the edges land where the timing asks.
  */
 #define GATE_CLOCK_SYNC_LATENCY_TICKS 4u
 
@@ -81,8 +80,7 @@ static const char* TAG = "squid";
 
 /*
  * Where CKV's low pulse and XLE sit (squid_timing_place_latch does the
- * arithmetic). Spec reasons (ED047TC1 datasheet, page
- * 13 "CKV & SPV timing" and "gate output timing"; section 6-3):
+ * arithmetic). Limits: ED047TC1 datasheet, page 13 and section 6-3.
  *   - a gate line is on while CKV is high, so the source outputs, which XLE
  *     switches, should change while CKV is low: CKV falls as soon as the
  *     timer, restarted by XLE, can make it (~60 ns after XLE starts) and stays
@@ -108,8 +106,7 @@ static const char* TAG = "squid";
  * The all-hold list does not need an item per line: LCD_CAM cuts lines by its
  * own timing, not by DMA items, so one item may carry several rows of zeros.
  * Its items each read a block of this many zero rows (fewer if a block would
- * not fit in one item), which takes the list from one item per line (16 bytes
- * each, about 11 KB for the Plus) to one per block.
+ * not fit in one item).
  */
 #define HOLD_BLOCK_MAX_ROWS 8
 #define DMA_ITEM_MAX_BYTES 4032 /* below the GDMA item limit of 4095, a multiple of 64 */
@@ -157,8 +154,8 @@ static const char* TAG = "squid";
 /*
  * Offset of the buffer address in the same item. Queueing a frame rewrites
  * only the rows' buffer addresses (lengths and flags never change), straight
- * into the items: no mount table in internal RAM (11 KB for a
- * 684-row panel) and no per-item checks per frame. Checked at create like the link.
+ * into the items: no mount table in internal RAM and no per-item checks per
+ * frame. Checked at create like the link.
  */
 #define DMA_ITEM_BUFFER_OFFSET 4
 
@@ -612,7 +609,7 @@ static void configure_lcd_timing(squid_scan_t* scan) {
     lcd_ll_enable_auto_next_frame(lcd_device, false);
 
     /* Load the settings now. Otherwise the first scan's first frame starts on
-     * the reset values (seen on hardware: 137 SPV pulses in one scan). */
+     * the reset values. */
     lcd_device->lcd_user.lcd_update_reg = 1;
 }
 

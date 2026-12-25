@@ -1,12 +1,10 @@
 /** @file
  * squid: VCOM estimate from kick-back drift measurements.
  *
- * Why: an E Ink panel's VCOM is set per panel at the factory ("assigned
- * value", usually printed on the flex cable). Panel datasheets ask for it to be
- * met closely (the ED047TC1's: within +-0.1 V). A board that does not store it
- * anywhere readable (the tested board does not) has to measure it.
+ * VCOM differs from panel to panel. A board that does not store its panel's
+ * value has to measure it.
  *
- * How (TPS65185 kick-back measurement, see squid_tps65185.h): drive VCOM at a
+ * Method (TPS65185 kick-back measurement, see squid_tps65185.h): drive VCOM at a
  * start level, let the backplane charge to it, then float the VCOM pin while
  * scanning null frames. Each gate pulse kicks the floating backplane a little
  * toward the panel's own kick-back level, so after a fixed number of frames it
@@ -17,9 +15,8 @@
  * For a fixed frame count that is a straight line in the start level,
  * drift = intercept + slope * start, with slope = -(1 - exp(-frames / tau)).
  * Where the line crosses zero drift is the kick-back level, the panel's VCOM.
- * A single long float would get there too, but the backplane settles slowly
- * (tau is seconds) and leaks, so fitting a few short floats is faster and does
- * not depend on waiting for the end of the curve.
+ * Fitting a few short floats is faster than one long float, since tau is
+ * seconds.
  *
  * This file only does the arithmetic; it runs on the host for tests.
  * SPDX-License-Identifier: MIT

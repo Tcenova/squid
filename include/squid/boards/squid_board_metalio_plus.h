@@ -1,10 +1,5 @@
 /** @file
- * squid: Metalio E-Ink4-Plus board (ESP32-S31, 1216 x 684 glass the vendor
- * calls ED047TC2_1216 or E0470A14-AF, see src/core/panels.c).
- *
- * Board facts, from the vendor firmware's board config
- * (main/boards/metalio-e-ink4-plus/config.h, board rev 1.3/1.4), checked on the
- * device:
+ * squid: Metalio E-Ink4-Plus board, revision 1.3/1.4 (ESP32-S31, 1216 x 684).
  *
  *   Panel bus     D0..D7 GPIO8..15 (the S31's direct LCD data pads)
  *                 XCL GPIO16, XLE GPIO17, XSTL GPIO4, SPV GPIO35, CKV GPIO40
@@ -13,18 +8,8 @@
  *   TCA9555 0x20  port expander; carries the TPS65185 control lines, the
  *                 screen and radio rails, keys, touch reset, power switch
  *   TPS65185 0x68 panel power; answers only while the radio rail is on
- *                 (seen on the device; the vendor does not document it)
  *
- * Power sequence (the vendor firmware's): WAKEUP high,
- * wait 50 ms, read REVID, write UPSEQ0 = 0xE4 and UPSEQ1 = 0x55, raise PWRUP
- * and VCOM_CTRL, wait for PWR_GOOD, enable all rails, write VCOM, wait for
- * every rail to report good. Power-down: outputs off, at least 12 µs, then
- * VCOM_CTRL and PWRUP low, 1 ms, WAKEUP low.
- *
- * Safety: the expander keeps its outputs through an ESP32 reset, so a crash
- * while powered would leave the rails and VCOM on with no scan. Creating the
- * board therefore switches the power chip off before anything else, and a
- * timer switches it off if it stays on longer than `power_on_limit_ms`.
+ * squid_tps65185_power.h describes the power sequence and the safety timer.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -76,7 +61,7 @@ extern "C" {
 /** Pixel order on the data bus of this board. */
 #define SQUID_METALIO_PLUS_PACKING SQUID_PACKING_FIRST_PIXEL_HIGH_BITS
 
-/** VCOM used until the application sets a measured one: a fallback, not this panel's value. */
+/** VCOM used until the application sets this panel's own. */
 #define SQUID_METALIO_PLUS_DEFAULT_VCOM_MILLIVOLTS 1200
 
 /** Board options. Zero-initialise and set only what you need. */

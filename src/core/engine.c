@@ -116,10 +116,9 @@ static bool is_aligned(const void* pointer, uintptr_t alignment) {
 /*
  * Zeroed memory for the small tables read on every frame: the engine itself
  * (its lookup and gather tables), the per-row analysis and the row table. On
- * ESP-IDF they go to internal RAM when it has room: otherwise an application
- * whose malloc sends anything over a few KB to PSRAM (Arduino's S31 build
- * does, above 4 KB) puts them where they compete in the data cache with the
- * megabyte of image data each frame streams through. free() releases either.
+ * ESP-IDF they go to internal RAM when it has room, since malloc may use
+ * PSRAM, where they compete in the data cache with the image data. free()
+ * releases either.
  */
 static void* allocate_fast(size_t size) {
 #if defined(ESP_PLATFORM)
