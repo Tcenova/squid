@@ -4,7 +4,7 @@
  *
  * SPDX-License-Identifier: MIT
  */
-#include "squid/boards/squid_board_metalio_plus.h"
+#include "squid_board_metalio_plus.h"
 #include "squid/squid_metalio_waveforms.h"
 
 #include <string.h>

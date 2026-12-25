@@ -17,7 +17,7 @@ First release.
   calibration.
 - One display object from one constant board description (`squid_display.h`),
   which handles power, buffers, temperature and recovery after failures.
-- One board file, for the board squid is tested on.
+- A board file for the examples: the board squid is tested on.
 - PC simulator, unit tests, examples and benchmarks.
 
 See "Known limits" in the [README](README.md#known-limits).

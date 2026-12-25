@@ -45,14 +45,13 @@ set(SQUID_DEVICE_SOURCES
     src/esp32/scan_lcd.c
     src/esp32/dma_copier.c
     src/esp32/timer_task.c
-    src/esp/board_metalio_plus.c
 )
 
 if(ESP_PLATFORM)
     idf_component_register(
         SRCS ${SQUID_CORE_SOURCES} ${SQUID_WAVEFORM_SOURCES} ${SQUID_DEVICE_SOURCES}
         INCLUDE_DIRS ${SQUID_PUBLIC_INCLUDE_DIRS}
-        # Public headers include driver/i2c_master.h (board, power chip).
+        # squid_tps65185_i2c.h includes driver/i2c_master.h.
         REQUIRES esp_driver_i2c
         PRIV_REQUIRES heap log esp_driver_gpio esp_driver_mcpwm esp_driver_dma esp_hal_lcd esp_hal_i2s
                       esp_mm esp_timer esp_hw_support esp_rom

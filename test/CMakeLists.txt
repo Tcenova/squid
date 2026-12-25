@@ -46,8 +46,8 @@ add_executable(test_tps65185_power test_tps65185_power.c
                ${CMAKE_CURRENT_SOURCE_DIR}/../src/power/tps65185_i2c.c
                ${CMAKE_CURRENT_SOURCE_DIR}/../src/power/tps65185_power.c
                ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp32/timer_task.c
-               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/board_metalio_plus.c)
-target_include_directories(test_tps65185_power PRIVATE esp_stubs)
+               ${CMAKE_CURRENT_SOURCE_DIR}/../examples/common/metalio_plus/squid_board_metalio_plus.c)
+target_include_directories(test_tps65185_power PRIVATE esp_stubs ../examples/common/metalio_plus/include)
 target_link_libraries(test_tps65185_power PRIVATE squid squid_waveforms m)
 target_compile_options(test_tps65185_power PRIVATE -Wall -Wextra -Wshadow)
 add_test(NAME test_tps65185_power COMMAND test_tps65185_power)

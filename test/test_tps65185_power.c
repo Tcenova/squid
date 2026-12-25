@@ -13,7 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "squid/boards/squid_board_metalio_plus.h"
+#include "squid_board_metalio_plus.h"
 #include "squid/squid_tps65185_power.h"
 #include "test_framework.h"
 

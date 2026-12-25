@@ -269,10 +269,9 @@ on.
 A panel needs several high voltages: about ±15 V for the source drivers,
 about +22 V and −20 V for the gate drivers, and VCOM, a small negative
 voltage set per panel. The TI TPS65185 is a common power chip for this, and
-squid includes support for it: register access (`squid_tps65185.h`,
-`squid_tps65185_i2c.h`) and the
-sequences, fault checks and VCOM calibration (`squid_tps65185_power.h`). squid reaches the chip
-only through register read and write functions, so a board can put it on any
+squid includes support for it: register access (`squid_tps65185.h`, with
+`squid_tps65185_i2c.h` for ESP-IDF's I2C driver) and the sequences, fault checks
+and VCOM calibration (`squid_tps65185_power.h`). squid reaches the chip only through register read and write functions, so a board can put it on any
 I2C bus, behind its own driver. The chip's control lines (WAKEUP, PWRUP,
 VCOM_CTRL) and its PWR_GOOD output are wired by the board: they may
 be GPIOs or, as on the test board, pins of an I/O expander.

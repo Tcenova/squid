@@ -35,6 +35,7 @@ calibration.
 | `third_party/metalio_waveforms/` | Metalio's own waveform additions (`my_waveform*`) and mindreset's gray8 tables, copied verbatim; MIT (Metalio) and Apache-2.0 (gray8), see `PROVENANCE.md` |
 | `test/` | host unit tests (`ctest`) |
 | `examples/host_sim/` | simulates GC16 and DU updates on the 1216 x 684 panel, writes PNGs and a VCD |
+| `examples/common/metalio_plus/` | the board file of the examples below; not part of the library |
 | `examples/first_light/` | ESP32-S31, Metalio E-Ink4-Plus: first panel-powered run: measure VCOM, clear to white, draw an alignment pattern |
 | `examples/scan_bringup/` | ESP32-S31, Metalio E-Ink4-Plus: scan backend checks with the panel power off |
 | `benchmarks/host_render/` | render cost on the host (ratios between versions, not target numbers) |

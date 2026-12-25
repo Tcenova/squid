@@ -15,7 +15,6 @@
       "+<src/display.c>",
       "+<src/power/*.c>",
       "+<src/esp32/*.c>",
-      "+<src/esp/*.c>",
       "+<src/waveforms/*.c>",
       "+<third_party/metalio_waveforms/src/my_waveform.c>",
       "+<third_party/metalio_waveforms/src/my_waveform_trim.c>"

@@ -26,7 +26,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "squid/boards/squid_board_metalio_plus.h"
+#include "squid_board_metalio_plus.h"
 #include "squid/squid_engine.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_scan.h"

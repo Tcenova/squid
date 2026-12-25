@@ -22,8 +22,8 @@ example.
 | `create_power` | 4. Panel power |
 | `get_waveforms`, `read_temperature` | 5. A waveform |
 
-The board file in `include/squid/boards/` and `src/esp/board_*.c` is the board
-squid is tested on.
+`examples/common/` has the board squid is tested on, as an example. No board is
+part of the library.
 
 ## What a board provides
 
