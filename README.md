@@ -34,6 +34,7 @@ calibration.
 | `third_party/epdiy_types/` | epdiy's declarations of the waveform data types (no code); LGPL-3.0, see `PROVENANCE.md` |
 | `third_party/metalio_waveforms/` | Metalio's own waveform additions (`my_waveform*`) and mindreset's gray8 tables, copied verbatim; MIT (Metalio) and Apache-2.0 (gray8), see `PROVENANCE.md` |
 | `test/` | host unit tests (`ctest`) |
+| `test/platformio/` | builds squid as a PlatformIO library (compile only) |
 | `examples/host_sim/` | simulates GC16 and DU updates on the 1216 x 684 panel, writes PNGs and a VCD |
 | `examples/common/metalio_plus/` | the board file of the examples below; not part of the library |
 | `examples/first_light/` | ESP32-S31, Metalio E-Ink4-Plus: first panel-powered run: measure VCOM, clear to white, draw an alignment pattern |
@@ -44,7 +45,7 @@ calibration.
 | `tools/doc_data.c`, `tools/doc_figures.py` | generate the figures in `docs/figures/` from squid's own code |
 | `tools/check_library_sources.py` | checks that `library.json` and `CMakeLists.txt` build the same files |
 | `docs/` | [how squid works](docs/architecture.md), [hardware accelerators](docs/hardware.md), [adding a board](docs/adding-a-board.md) |
-| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums, matching source lists, documentation figures up to date; ESP-IDF builds of the examples and the kernel benchmark |
+| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums, matching source lists, documentation figures up to date; ESP-IDF builds of the examples and the kernel benchmark; PlatformIO builds |
 | `CHANGELOG.md` | what changed in each version |
 
 ## Build and test on a PC
@@ -71,8 +72,7 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
   project's `components/` directory, or add its path to `EXTRA_COMPONENT_DIRS`
   as the examples do. Keep the directory name `squid`: ESP-IDF names a
   component after its directory.
-- **PlatformIO:** `library.json` builds the core, the ESP backend and the
-  vendored tables; add the repository as a library (`lib_deps` with a path or
+- **PlatformIO:** `library.json` selects the files to build; add the repository as a library (`lib_deps` with a path or
   git URL).
 - **Requirements:** ESP-IDF 6.1.1 or newer (6.1.1 is the version tested; 6.1
   has only preview support for the ESP32-S31 and does not build squid), PSRAM enabled

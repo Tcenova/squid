@@ -10,3 +10,5 @@ benchmarks/*/sdkconfig
 benchmarks/*/sdkconfig.old
 benchmarks/*/dependencies.lock
 __pycache__/
+test/platformio/.pio/
+test/platformio/src/idf_component.yml

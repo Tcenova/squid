@@ -1,0 +1,30 @@
+# Builds squid as a PlatformIO library (library.json). Compile only: nothing
+# here runs on a chip.
+name: PlatformIO builds
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: PlatformIO (${{ matrix.env }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: [esp32s31, esp32s3]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Build
+        run: |
+          pip install "platformio>=6.2"
+          pio run -d test/platformio -e "${{ matrix.env }}"
