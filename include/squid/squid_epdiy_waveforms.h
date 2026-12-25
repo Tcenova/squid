@@ -2,7 +2,8 @@
  * squid: epdiy's waveform tables, through squid types.
  *
  * The tables are vendored, unmodified, under third_party/epdiy_waveforms and
- * are LGPL-3.0 (see PROVENANCE.md there); this header is squid's own.
+ * are LGPL-3.0 (see PROVENANCE.md there); this header is squid's own. Device
+ * builds do not include them: add src/waveforms/epdiy_tables.c to yours.
  *
  * SPDX-License-Identifier: MIT
  */

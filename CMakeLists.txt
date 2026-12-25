@@ -24,11 +24,14 @@ set(SQUID_CORE_SOURCES
 )
 
 set(SQUID_WAVEFORM_SOURCES
-    src/waveforms/epdiy_tables.c
     src/waveforms/metalio_tables.c
     third_party/metalio_waveforms/src/my_waveform.c
     third_party/metalio_waveforms/src/my_waveform_trim.c
 )
+
+# epdiy's tables (LGPL-3.0): host tests and tools only. An application that
+# wants them compiles this file itself.
+set(SQUID_HOST_WAVEFORM_SOURCES src/waveforms/epdiy_tables.c)
 
 set(SQUID_PUBLIC_INCLUDE_DIRS
     include
@@ -71,7 +74,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(SQUID_STRICT_WARNINGS -Wall -Wextra -Wshadow -Wconversion -Wno-sign-conversion
                             -Wstrict-prototypes -Wmissing-prototypes)
 
-add_library(squid_waveforms STATIC ${SQUID_WAVEFORM_SOURCES})
+add_library(squid_waveforms STATIC ${SQUID_WAVEFORM_SOURCES} ${SQUID_HOST_WAVEFORM_SOURCES})
 target_include_directories(squid_waveforms
     PUBLIC ${SQUID_PUBLIC_INCLUDE_DIRS}
     PRIVATE src/waveforms/host_stubs  # esp_log.h, esp_heap_caps.h for the host
