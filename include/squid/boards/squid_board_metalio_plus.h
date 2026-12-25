@@ -95,7 +95,7 @@ typedef struct {
     void* power_chip_context; /**< passed to both power chip functions */
 
     int vcom_millivolts;        /**< 0: SQUID_METALIO_PLUS_DEFAULT_VCOM_MILLIVOLTS */
-    uint32_t power_on_limit_ms; /**< see squid_tps65185_power_config_t; 0: 10 s */
+    uint32_t power_on_limit_ms; /**< see squid_tps65185_power_config_t; 0: 10 s, or what a display needs */
 } squid_metalio_plus_config_t;
 
 /** The board: power chip, expander lines and the safety timer. */

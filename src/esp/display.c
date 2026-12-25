@@ -20,7 +20,7 @@ static const char* TAG = "squid_display";
 #define DEFAULT_FRAME_BUFFER_COUNT 3
 
 /* Time allowed for one update or VCOM calibration, on top of the hold, before
- * the power chip's safety timer switches the panel off. */
+ * a safety timer in the power supply may switch the panel off. */
 #define POWER_LIMIT_MARGIN_MS 30000u
 
 /* squid_display_power_off() waits this long for a power-off to get through. */
@@ -41,7 +41,6 @@ struct squid_display {
     size_t image_bytes;
     squid_display_waveforms_t waveforms;
 
-    squid_tps65185_power_t* tps65185; /* NULL when the board has its own power functions */
     squid_board_ops_t power;
     SemaphoreHandle_t power_lock;       /* the fields below, against the hold timer */
     esp_timer_handle_t power_off_timer; /* ends the hold */
@@ -294,23 +293,16 @@ static uint8_t* allocate_image_memory(size_t bytes, uint32_t extra_capabilities)
     return heap_caps_aligned_alloc(BUFFER_ALIGNMENT, bytes, MALLOC_CAP_SPIRAM | extra_capabilities);
 }
 
-/* Sets display->power, from squid's TPS65185 driver or the board's functions. */
 static squid_err_t create_power(squid_display_t* display, const squid_display_config_t* config) {
-    const squid_board_t* board = config->board;
-    if (board->tps65185) {
-        squid_tps65185_power_config_t power_config = *board->tps65185;
-        if (config->vcom_millivolts) power_config.vcom_millivolts = config->vcom_millivolts;
-        if (!power_config.power_on_limit_ms) {
-            power_config.power_on_limit_ms = config->power_hold_ms + POWER_LIMIT_MARGIN_MS;
-        }
-        squid_err_t result = squid_tps65185_power_create(&power_config, &display->tps65185);
-        if (result == SQUID_OK) display->power = squid_tps65185_power_board_ops(display->tps65185);
-        return result;
-    }
-    display->power = *board->power;
-    if (!config->vcom_millivolts) return SQUID_OK;
-    if (!display->power.set_vcom_millivolts) return SQUID_ERR_UNSUPPORTED;
-    return display->power.set_vcom_millivolts(display->power.context, config->vcom_millivolts);
+    const squid_power_options_t options = {
+        .vcom_millivolts = config->vcom_millivolts,
+        .power_on_limit_ms = config->power_hold_ms + POWER_LIMIT_MARGIN_MS,
+    };
+    squid_board_ops_t power = {0};
+    squid_err_t result = display->board->create_power(display->board->context, &options, &power);
+    if (result != SQUID_OK) return result;
+    display->power = power;
+    return power.power_on && power.power_off && power.set_output_enable ? SQUID_OK : SQUID_ERR_ARG;
 }
 
 static squid_err_t create_engine(squid_display_t* display, int frame_buffer_count) {
@@ -342,11 +334,8 @@ squid_err_t squid_display_create(const squid_display_config_t* config, squid_dis
     if (!config || !display_out) return SQUID_ERR_ARG;
     *display_out = NULL;
     const squid_board_t* board = config->board;
-    if (!board || !board->panel || !board->get_waveforms || !board->tps65185 == !board->power ||
+    if (!board || !board->panel || !board->create_power || !board->get_waveforms ||
         config->frame_buffer_count < 0 || config->frame_buffer_count > SQUID_ENGINE_MAX_FRAME_BUFFERS) {
-        return SQUID_ERR_ARG;
-    }
-    if (board->power && (!board->power->power_on || !board->power->power_off || !board->power->set_output_enable)) {
         return SQUID_ERR_ARG;
     }
     squid_display_t* display = heap_caps_calloc(1, sizeof(*display), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -398,7 +387,7 @@ void squid_display_destroy(squid_display_t* display) {
         esp_timer_delete(display->power_off_timer);
     }
     if (display->power.power_off) display->power.power_off(display->power.context);
-    squid_tps65185_power_destroy(display->tps65185);
+    if (display->power.destroy) display->power.destroy(display->power.context);
     squid_engine_destroy(display->engine);
     squid_scan_destroy(display->scan);
     heap_caps_free(display->white_row);

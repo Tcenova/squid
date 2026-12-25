@@ -419,6 +419,57 @@ static void test_display_operations(void) {
 }
 
 /* One misread point must not become a VCOM: the calibration says so instead. */
+/* The way a display creates the supply. */
+static void test_create_with_display_options(void) {
+    squid_tps65185_power_destroy(create_power()); /* resets the simulated chip */
+    squid_tps65185_power_config_t config = test_config();
+    squid_power_options_t options = {.vcom_millivolts = 1900, .power_on_limit_ms = 60000};
+    squid_board_ops_t ops;
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_create_ops(&config, &options, &ops));
+    ops.power_on(ops.context);
+    CHECK_EQUAL_INT(1900, vcom_register_millivolts());
+    advance_time_us(59000 * 1000LL);
+    CHECK(fake.rails_up);
+    advance_time_us(2000 * 1000LL);
+    CHECK(!fake.rails_up);
+    ops.power_on(ops.context);
+    ops.destroy(ops.context);
+    CHECK(!fake.rails_up && stub_timers == NULL);
+
+    /* The board's own values: VCOM when none is given, and its time limit. */
+    options.vcom_millivolts = 0;
+    config.power_on_limit_ms = 5000;
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_create_ops(&config, &options, &ops));
+    ops.power_on(ops.context);
+    CHECK_EQUAL_INT(1200, vcom_register_millivolts());
+    advance_time_us(6000 * 1000LL);
+    CHECK(!fake.rails_up);
+    ops.destroy(ops.context);
+
+    options.vcom_millivolts = SQUID_TPS65185_VCOM_MAX_MILLIVOLTS + 1;
+    CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_tps65185_create_ops(&config, &options, &ops));
+    CHECK(stub_timers == NULL);
+}
+
+/* The included board lends its supply to a display. */
+static void test_board_creates_power_for_a_display(void) {
+    squid_tps65185_power_destroy(create_power());
+    squid_metalio_plus_config_t config = {.vcom_millivolts = 1500};
+    squid_metalio_plus_t* board = NULL;
+    CHECK_EQUAL_INT(SQUID_OK, squid_metalio_plus_create(&config, &board));
+    const squid_board_t* description = squid_metalio_plus_describe(board);
+    const squid_power_options_t options = {.vcom_millivolts = 1900, .power_on_limit_ms = 60000};
+    squid_board_ops_t ops = {0};
+    CHECK_EQUAL_INT(SQUID_OK, description->create_power(description->context, &options, &ops));
+    CHECK(ops.destroy == NULL);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+    CHECK_EQUAL_INT(1900, vcom_register_millivolts());
+    advance_time_us(30000 * 1000LL); /* past the board's default limit */
+    CHECK(fake.rails_up);
+    squid_metalio_plus_destroy(board);
+    CHECK(!fake.rails_up && stub_timers == NULL);
+}
+
 static void test_calibration_rejects_a_misread_point(void) {
     squid_tps65185_power_t* power = create_power();
     squid_board_ops_t ops = squid_tps65185_power_board_ops(power);
@@ -507,6 +558,8 @@ int main(void) {
     RUN_TEST(test_power_off_that_fails_is_retried);
     RUN_TEST(test_calibration_finds_the_panel_vcom);
     RUN_TEST(test_display_operations);
+    RUN_TEST(test_create_with_display_options);
+    RUN_TEST(test_board_creates_power_for_a_display);
     RUN_TEST(test_calibration_rejects_a_misread_point);
     RUN_TEST(test_calibration_without_charge_frames);
     RUN_TEST(test_expander_is_written_again_after_a_failure);

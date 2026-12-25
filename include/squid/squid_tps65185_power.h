@@ -89,8 +89,20 @@ squid_err_t squid_tps65185_power_create(const squid_tps65185_power_config_t* con
 /** Powers off first. NULL is allowed. */
 void squid_tps65185_power_destroy(squid_tps65185_power_t* power);
 
-/** The board operations to give a display layer (squid_board.h). Valid until destroy. */
+/** The board operations to give a display layer (squid_board.h). Valid until
+ * destroy, which stays with the caller. */
 squid_board_ops_t squid_tps65185_power_board_ops(squid_tps65185_power_t* power);
+
+/**
+ * For squid_board_t.create_power: creates the object with the display's options
+ * and returns its operations, including `destroy`. A VCOM in `options` replaces
+ * the one in `config`; a power_on_limit_ms in `config` is kept.
+ */
+squid_err_t squid_tps65185_create_ops(const squid_tps65185_power_config_t* config,
+                                      const squid_power_options_t* options, squid_board_ops_t* ops_out);
+
+/** Changes power_on_limit_ms (0: 10 s), from the next power_on or set_vcom_enabled. */
+void squid_tps65185_power_set_limit(squid_tps65185_power_t* power, uint32_t power_on_limit_ms);
 
 /**
  * Wakes the power chip into standby (no rails, no VCOM), reads its revision

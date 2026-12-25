@@ -29,7 +29,6 @@
 #include "squid_engine.h"
 #include "squid_scan.h"
 #include "squid_timing.h"
-#include "squid_tps65185_power.h"
 #include "squid_types.h"
 #include "squid_waveform.h"
 
@@ -53,12 +52,16 @@ typedef struct {
     squid_scan_pins_t pins;            /**< where the panel signals are wired */
     squid_code_packing_t packing;      /**< pixel order on the data bus */
 
-    /** Panel power: set exactly one of these two. */
-    const squid_tps65185_power_config_t* tps65185; /**< a TPS65185: squid sequences it */
-    const squid_board_ops_t* power;                /**< any other supply: the board's own functions.
-                                                    * A time limit of its own must exceed the hold. */
-
     void* context; /**< passed to the functions below */
+    /**
+     * Creates the panel's power supply, with the panel unpowered, and fills in
+     * its functions: from a power chip driver (squid_tps65185_create_ops()) or
+     * the board's own. power_on, power_off and set_output_enable are required.
+     * Called once, by squid_display_create(); the display calls `destroy`.
+     * Return SQUID_ERR_UNSUPPORTED if the supply cannot drive the VCOM asked for.
+     */
+    squid_err_t (*create_power)(void* context, const squid_power_options_t* options,
+                                squid_board_ops_t* power_out);
     /** The waveforms to drive with. Called once, by squid_display_create(). */
     squid_err_t (*get_waveforms)(void* context, squid_display_waveforms_t* waveforms_out);
     /** Optional. Called first by squid_display_create(): makes the power supply
@@ -72,8 +75,7 @@ typedef struct {
 /** Display options. Zero-initialise, then set `board`. */
 typedef struct {
     const squid_board_t* board; /**< must outlive the display */
-    /** The panel's VCOM magnitude; 0: the board's default
-     * (squid_tps65185_power_config_t.vcom_millivolts). */
+    /** The panel's VCOM magnitude; 0: the board's default. */
     int vcom_millivolts;
     /** How long the rails stay up after an update, with VCOM off, so the next
      * one starts sooner. 0: off after each update. */

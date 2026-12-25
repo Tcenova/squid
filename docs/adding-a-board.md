@@ -19,7 +19,7 @@ example.
 |---|---|
 | `panel` | 1. Panel timing |
 | `pins`, `packing` | 2. Pins, 3. Bus packing |
-| `tps65185` or `power` | 4. Panel power |
+| `create_power` | 4. Panel power |
 | `get_waveforms`, `read_temperature` | 5. A waveform |
 
 The board file in `include/squid/boards/` and `src/esp/board_*.c` is the board
@@ -61,13 +61,26 @@ column, such as column 1.
 
 ### 4. Panel power
 
-With a TPS65185 power chip, set `tps65185`: give register access and three
-functions (drive the control lines, read PWR_GOOD, switch the output enables),
-and squid does the sequencing, the safety rules below and VCOM calibration
-(`include/squid/squid_tps65185_power.h`).
+The display uses any power supply through a `squid_board_ops_t`
+(`include/squid/squid_board.h`): a set of functions and a `context` pointer that
+is passed to each of them. `create_power` creates the supply and fills that in.
 
-With any other supply, set `power` to a `squid_board_ops_t`
-(`include/squid/squid_board.h`) of your own:
+With a TPS65185 power chip, call squid's driver
+(`include/squid/squid_tps65185_power.h`). Give it register access and three
+functions (drive the control lines, read PWR_GOOD, switch the output enables),
+and it does the sequencing, the safety rules below and VCOM calibration:
+
+```c
+static squid_err_t create_power(void* context, const squid_power_options_t* options,
+                                squid_board_ops_t* power_out) {
+    return squid_tps65185_create_ops(&power_chip, options, power_out);
+}
+```
+
+For another power chip, write a driver of the same shape: its own settings type,
+and a create function that allocates its state, points `context` at it and sets
+the functions. It can live in your project. `options` holds the VCOM to drive
+and the longest time the display may keep the panel powered. The functions:
 
 | Operation | Must |
 |---|---|
@@ -78,6 +91,7 @@ With any other supply, set `power` to a `squid_board_ops_t`
 | `set_vcom_enabled` | switch VCOM off or on with the rails up. Optional: without it, the rails are not held between updates. |
 | `set_vcom_millivolts`, `measure_vcom` | drive a VCOM, and measure the panel's. Optional: without them, calibration is not supported. |
 | `is_powered` | tell whether the rails may still be up. Optional. |
+| `destroy` | free what `create_power` allocated, with the panel powered off. Optional. |
 
 The safe order of one update is in the header comment of `squid_board.h`.
 

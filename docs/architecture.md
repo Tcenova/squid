@@ -327,8 +327,8 @@ squid includes support for the TPS65185, a common e-paper power chip
 (`squid_tps65185.h`): power-up sequencing, fault registers, VCOM, its
 thermistor input and its VCOM kick-back measurement. The sequence belongs to
 the chip, so squid has it; how the chip is reached belongs to the board, which
-gives a few functions for it. A board with another supply provides the whole set
-itself. See [Adding a board](adding-a-board.md).
+gives a few functions for it. The display knows neither: the board's
+`create_power` picks the chip driver, or provides the whole set itself. See [Adding a board](adding-a-board.md).
 
 Some rules every board should follow:
 

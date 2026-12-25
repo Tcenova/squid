@@ -56,17 +56,6 @@ const squid_scan_timing_t* squid_scan_get_timing(const squid_scan_t* scan) {
     return NULL;
 }
 
-/* The TPS65185 driver is linked in, but its I2C is not used here. */
-esp_err_t i2c_master_transmit(i2c_master_dev_handle_t device, const uint8_t* bytes, size_t length, int timeout_ms) {
-    (void)device, (void)bytes, (void)length, (void)timeout_ms;
-    return ESP_FAIL;
-}
-esp_err_t i2c_master_transmit_receive(i2c_master_dev_handle_t device, const uint8_t* bytes, size_t length,
-                                      uint8_t* received, size_t received_length, int timeout_ms) {
-    (void)device, (void)bytes, (void)length, (void)received, (void)received_length, (void)timeout_ms;
-    return ESP_FAIL;
-}
-
 /* ---- power supply: records its calls, one letter each ---- */
 
 static char calls[64];
@@ -131,6 +120,11 @@ static bool fake_is_powered(void* context) {
     (void)context;
     return rails_up;
 }
+static int supplies_open;
+static void fake_destroy_power(void* context) {
+    (void)context;
+    supplies_open--;
+}
 
 /* ---- the board ---- */
 
@@ -167,18 +161,41 @@ static const squid_board_ops_t full_power = {
     .set_vcom_millivolts = fake_set_vcom,
     .measure_vcom = fake_measure_vcom,
     .is_powered = fake_is_powered,
+    .destroy = fake_destroy_power,
 };
 static const squid_board_ops_t minimal_power = {
     .power_on = fake_power_on,
     .power_off = fake_power_off,
     .set_output_enable = fake_output_enable,
 };
+static squid_power_options_t options_received;
+static squid_err_t create_full_power(void* context, const squid_power_options_t* options, squid_board_ops_t* power_out) {
+    CHECK(context == &gray_waveform);
+    options_received = *options;
+    if (options->vcom_millivolts) driven_vcom_millivolts = options->vcom_millivolts;
+    supplies_open++;
+    *power_out = full_power;
+    return SQUID_OK;
+}
+static squid_err_t create_minimal_power(void* context, const squid_power_options_t* options,
+                                        squid_board_ops_t* power_out) {
+    (void)context;
+    if (options->vcom_millivolts) return SQUID_ERR_UNSUPPORTED;
+    *power_out = minimal_power;
+    return SQUID_OK;
+}
+static squid_err_t create_incomplete_power(void* context, const squid_power_options_t* options,
+                                           squid_board_ops_t* power_out) {
+    squid_err_t result = create_full_power(context, options, power_out);
+    power_out->power_off = NULL;
+    return result;
+}
 static const squid_board_t full_board = {
     .panel = &test_panel,
     .pins = {.pixel_clock_gpio = 7},
     .packing = SQUID_PACKING_FIRST_PIXEL_HIGH_BITS,
-    .power = &full_power,
     .context = &gray_waveform,
+    .create_power = create_full_power,
     .get_waveforms = fake_waveforms,
     .prepare = fake_prepare,
     .read_temperature = fake_temperature,
@@ -238,6 +255,7 @@ static void test_unknown_glass_is_cleared(void) {
     CHECK_EQUAL_INT(2, squid_sim_panel_max_abs_net_drive(&sim_panel));
     squid_display_destroy(display);
     CHECK_EQUAL_INT(0, scans_open);
+    CHECK_EQUAL_INT(0, supplies_open);
 }
 
 static void test_power_hold(void) {
@@ -275,7 +293,7 @@ static void test_power_hold(void) {
 static void test_minimal_power_functions(void) {
     reset_fakes();
     squid_board_t board = full_board;
-    board.power = &minimal_power;
+    board.create_power = create_minimal_power;
     board.prepare = NULL;
     board.read_temperature = NULL;
     squid_display_t* display = create_display(&board, HOLD_MS);
@@ -327,6 +345,7 @@ static void test_vcom_calibration(void) {
     squid_display_t* display = NULL;
     CHECK_EQUAL_INT(SQUID_OK, squid_display_create(&config, &display));
     CHECK_EQUAL_INT(1900, driven_vcom_millivolts);
+    CHECK(options_received.power_on_limit_ms > HOLD_MS);
     squid_display_set_glass(display, white_image);
     calls_were("p");
 
@@ -348,14 +367,16 @@ static void test_vcom_calibration(void) {
 static void test_invalid_boards(void) {
     reset_fakes();
     squid_display_t* display = NULL;
-    static const squid_tps65185_power_config_t power_chip;
     squid_board_t board = full_board;
-    const squid_display_config_t config = {.board = &board};
-    board.tps65185 = &power_chip; /* two supplies */
+    squid_display_config_t config = {.board = &board};
+    board.create_power = NULL;
     CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_display_create(&config, &display));
-    board.tps65185 = NULL;
-    board.power = NULL; /* none */
+    board.create_power = create_incomplete_power;
     CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_display_create(&config, &display));
+    CHECK_EQUAL_INT(0, supplies_open);
+    board.create_power = create_minimal_power;
+    config.vcom_millivolts = 1900; /* this supply cannot set it */
+    CHECK_EQUAL_INT(SQUID_ERR_UNSUPPORTED, squid_display_create(&config, &display));
     board = full_board;
     board.get_waveforms = NULL;
     CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_display_create(&config, &display));

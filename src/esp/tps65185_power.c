@@ -416,6 +416,29 @@ squid_board_ops_t squid_tps65185_power_board_ops(squid_tps65185_power_t* power) 
     return ops;
 }
 
+/* squid_board_ops_t.destroy. */
+static void destroy(void* context) { squid_tps65185_power_destroy(context); }
+
+squid_err_t squid_tps65185_create_ops(const squid_tps65185_power_config_t* config,
+                                      const squid_power_options_t* options, squid_board_ops_t* ops_out) {
+    if (!config || !options || !ops_out) return SQUID_ERR_ARG;
+    squid_tps65185_power_config_t merged = *config;
+    if (options->vcom_millivolts) merged.vcom_millivolts = options->vcom_millivolts;
+    if (!merged.power_on_limit_ms) merged.power_on_limit_ms = options->power_on_limit_ms;
+    squid_tps65185_power_t* power;
+    squid_err_t result = squid_tps65185_power_create(&merged, &power);
+    if (result != SQUID_OK) return result;
+    *ops_out = squid_tps65185_power_board_ops(power);
+    ops_out->destroy = destroy;
+    return SQUID_OK;
+}
+
+void squid_tps65185_power_set_limit(squid_tps65185_power_t* power, uint32_t power_on_limit_ms) {
+    xSemaphoreTake(power->power_lock, portMAX_DELAY);
+    power->config.power_on_limit_ms = power_on_limit_ms ? power_on_limit_ms : DEFAULT_POWER_ON_LIMIT_MS;
+    xSemaphoreGive(power->power_lock);
+}
+
 squid_err_t squid_tps65185_power_read_status(squid_tps65185_power_t* power,
                                              squid_tps65185_power_status_t* status_out) {
     if (!power || !status_out) return SQUID_ERR_ARG;

@@ -71,7 +71,17 @@ typedef struct {
                                 void* scanner_context, int* millivolts_out);
     /** True while the rails are, or may still be, up. */
     bool (*is_powered)(void* context);
+    /** Powers off and frees `context`. NULL: there is nothing to free. */
+    void (*destroy)(void* context);
 } squid_board_ops_t;
+
+/** What a display asks of a power supply when it creates one. */
+typedef struct {
+    int vcom_millivolts; /**< VCOM magnitude to drive; 0: the supply's default */
+    /** The longest the panel may need power without a break. A supply with a
+     * time limit of its own must allow this much. */
+    uint32_t power_on_limit_ms;
+} squid_power_options_t;
 
 #ifdef __cplusplus
 }

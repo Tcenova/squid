@@ -55,10 +55,10 @@ struct squid_metalio_plus {
     uint16_t expander_output_levels;    /* last asked for, when we drive it */
     bool expander_outputs_written;      /* the last write of them reported success */
     squid_tps65185_power_t* power;      /* rails, VCOM and the safety timer */
-    squid_board_ops_t power_ops;        /* of `power` */
     squid_board_t description;          /* see squid_metalio_plus_describe() */
 };
 
+static squid_err_t create_power(void* context, const squid_power_options_t* options, squid_board_ops_t* power_out);
 static squid_err_t get_waveforms(void* context, squid_display_waveforms_t* waveforms_out);
 
 /* ------------------------------------------------------------------------- */
@@ -253,12 +253,12 @@ squid_err_t squid_metalio_plus_create(const squid_metalio_plus_config_t* config,
     };
     result = squid_tps65185_power_create(&power_config, &board->power);
     if (result != SQUID_OK) goto failed;
-    board->power_ops = squid_tps65185_power_board_ops(board->power);
     board->description = (squid_board_t){
         .panel = squid_metalio_plus_panel(),
         .pins = squid_metalio_plus_scan_pins(),
         .packing = SQUID_METALIO_PLUS_PACKING,
-        .power = &board->power_ops,
+        .context = board,
+        .create_power = create_power,
         .get_waveforms = get_waveforms,
     };
 
@@ -277,6 +277,15 @@ void squid_metalio_plus_destroy(squid_metalio_plus_t* board) {
     if (board->power_chip_device) i2c_master_bus_rm_device(board->power_chip_device);
     if (board->owns_i2c_bus) i2c_del_master_bus(board->config.i2c_bus);
     heap_caps_free(board);
+}
+
+/* squid_board_t.create_power: the board's own supply, which outlives the display. */
+static squid_err_t create_power(void* context, const squid_power_options_t* options, squid_board_ops_t* power_out) {
+    squid_metalio_plus_t* board = context;
+    if (!board->config.power_on_limit_ms) squid_tps65185_power_set_limit(board->power, options->power_on_limit_ms);
+    *power_out = squid_tps65185_power_board_ops(board->power);
+    if (!options->vcom_millivolts) return SQUID_OK;
+    return squid_tps65185_power_set_vcom_millivolts(board->power, options->vcom_millivolts);
 }
 
 /* squid_board_t.get_waveforms */

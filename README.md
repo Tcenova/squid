@@ -81,10 +81,11 @@ Describe the board once, create a display, and update it. Calls that can fail
 return a `squid_err_t`; check them in real code.
 
 **The board** is one constant: the panel, its wiring, its power supply and a few
-functions. This one has a TPS65185 power chip, which squid sequences itself:
+functions. This one has a TPS65185 power chip, which squid has a driver for:
 
 ```c
 #include "squid/squid_display.h"
+#include "squid/squid_tps65185_power.h"
 
 /* Board functions; `context` is whatever the description passes. */
 static squid_err_t read_chip(void* context, uint8_t reg, uint8_t* value_out);
@@ -106,6 +107,11 @@ static const squid_tps65185_power_config_t power_chip = {
     .vcom_millivolts = 1500, /* used until the panel's own is known */
 };
 
+static squid_err_t create_power(void* context, const squid_power_options_t* options,
+                                squid_board_ops_t* power_out) {
+    return squid_tps65185_create_ops(&power_chip, options, power_out);
+}
+
 static const squid_board_t board = {
     .panel = &squid_panel_ED047TC1,
     .pins = {
@@ -117,13 +123,14 @@ static const squid_board_t board = {
         .gate_clock_gpio = 40,
     },
     .packing = SQUID_PACKING_FIRST_PIXEL_HIGH_BITS,
-    .tps65185 = &power_chip,
+    .create_power = create_power,
     .get_waveforms = get_waveforms,
 };
 ```
 
-A board with another power supply sets `.power` to its own `squid_board_ops_t`
-instead of `.tps65185`. `.prepare` and `.read_temperature` are optional.
+For another power supply, `create_power` fills in `power_out` with functions of
+its own ([Adding a board](docs/adding-a-board.md#4-panel-power)). `.prepare` and
+`.read_temperature` are optional.
 
 **The display:** images are 4-bit, `width / 2 * height` bytes, 0 = black,
 15 = white, and must start at a 4-byte aligned address.
