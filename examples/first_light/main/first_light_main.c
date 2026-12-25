@@ -7,7 +7,7 @@
  *      fails nothing is drawn: a wrong VCOM leaves a DC voltage on the panel.
  *      Building with FIRST_LIGHT_VCOM_MILLIVOLTS set to the panel's own value
  *      (often printed on its label) skips this step.
- *   2. powers the panel (the board cuts power after 10 s) and runs a GC16
+ *   2. powers the panel (the board cuts power after 30 s) and runs a GC16
  *      update to all white, driving every pixel (the glass content is unknown,
  *      so it is assumed black: every pixel is driven toward white)
  *   3. GC16 update to an alignment pattern (see paint_pattern)

@@ -641,8 +641,13 @@ squid_err_t squid_tps65185_power_calibrate_vcom(squid_tps65185_power_t* power,
                      point->drift_millivolts);
         }
     }
-    /* Back to the VCOM that was driven before, whatever happened. */
-    squid_err_t restore = squid_tps65185_power_set_vcom_millivolts(power, configured_millivolts);
+    /* Back to the VCOM that was driven before, whatever happened. If the chip
+     * cannot be written now, the next power-up writes it. */
+    squid_err_t restore = SQUID_OK;
+    xSemaphoreTake(power->power_lock, portMAX_DELAY);
+    power->config.vcom_millivolts = configured_millivolts;
+    if (power->powered) restore = squid_tps65185_set_vcom_millivolts(&power->config.chip, configured_millivolts);
+    xSemaphoreGive(power->power_lock);
     calibration_out->duration_us = (uint32_t)(esp_timer_get_time() - start_us);
     if (result != SQUID_OK) return result;
     if (restore != SQUID_OK) return restore;

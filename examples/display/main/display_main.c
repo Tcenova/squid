@@ -76,10 +76,16 @@ void app_main(void) {
     };
     image_width = config.board->panel->width;
     image_height = config.board->panel->height;
-    uint8_t* image = heap_caps_aligned_alloc(16, (size_t)image_width / 2 * image_height, MALLOC_CAP_SPIRAM);
+    /* Created first: this also switches off a panel left powered by a crash. */
     squid_display_t* display = NULL;
-    if (!image || squid_display_create(&config, &display) != SQUID_OK) {
+    if (squid_display_create(&config, &display) != SQUID_OK) {
         printf("display creation failed\n");
+        return;
+    }
+    uint8_t* image = heap_caps_aligned_alloc(16, (size_t)image_width / 2 * image_height, MALLOC_CAP_SPIRAM);
+    if (!image) {
+        printf("image allocation failed\n");
+        squid_display_destroy(display);
         return;
     }
     if (!PANEL_VCOM_MILLIVOLTS) {

@@ -431,6 +431,37 @@ static void test_calibration_finds_the_panel_vcom(void) {
     CHECK(!fake.rails_up && stub_timers == NULL);
 }
 
+/* The context counts the scans left before the chip stops answering. */
+static squid_err_t scan_null_frames_then_lose_the_chip(void* context, int frame_count) {
+    int* scans_left = context;
+    if (--*scans_left <= 0) fake.registers_fail = true;
+    return fake_scan_null_frames(NULL, frame_count);
+}
+
+/* A test level never outlives a calibration, wherever the chip stops answering. */
+static void test_calibration_that_loses_the_chip_keeps_the_old_vcom(void) {
+    const int all_scans = 1000000;
+    squid_tps65185_power_t* power = create_power();
+    squid_power_ops_t ops = squid_tps65185_power_ops(power);
+    squid_tps65185_vcom_calibration_t calibration;
+    int scans_left = all_scans;
+    ops.power_on(ops.context);
+    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_power_calibrate_vcom(power, NULL, scan_null_frames_then_lose_the_chip,
+                                                              &scans_left, &calibration));
+    const int scan_count = all_scans - scans_left;
+    CHECK(scan_count > 0);
+    for (int failing_scan = 1; failing_scan <= scan_count; failing_scan++) {
+        scans_left = failing_scan;
+        CHECK_EQUAL_INT(SQUID_ERR_IO, squid_tps65185_power_calibrate_vcom(
+                                          power, NULL, scan_null_frames_then_lose_the_chip, &scans_left, &calibration));
+        fake.registers_fail = false;
+        ops.power_off(ops.context);
+        CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+        CHECK_EQUAL_INT(1200, vcom_register_millivolts());
+    }
+    squid_tps65185_power_destroy(power);
+}
+
 /* The optional functions a display uses (squid_display.h). */
 static void test_display_operations(void) {
     squid_tps65185_power_t* power = create_power();
@@ -595,6 +626,7 @@ int main(void) {
     RUN_TEST(test_power_on_after_a_failed_power_off);
     RUN_TEST(test_vcom_write_failure_keeps_the_old_vcom);
     RUN_TEST(test_calibration_finds_the_panel_vcom);
+    RUN_TEST(test_calibration_that_loses_the_chip_keeps_the_old_vcom);
     RUN_TEST(test_display_operations);
     RUN_TEST(test_create_with_display_options);
     RUN_TEST(test_example_board_creates_its_power);
