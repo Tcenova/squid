@@ -110,8 +110,8 @@ void squid_metalio_plus_destroy(squid_metalio_plus_t* board);
 /** The board for squid_display_create(). Valid until destroy. */
 const squid_board_t* squid_metalio_plus_describe(const squid_metalio_plus_t* board);
 
-/** The board operations to give a display layer (squid_board.h). Valid until destroy. */
-squid_board_ops_t squid_metalio_plus_board_ops(squid_metalio_plus_t* board);
+/** The power functions to give a display layer (squid_power.h). Valid until destroy. */
+squid_power_ops_t squid_metalio_plus_power_ops(squid_metalio_plus_t* board);
 
 /** The panel timing preset for this board's glass. */
 const squid_panel_timing_t* squid_metalio_plus_panel(void);

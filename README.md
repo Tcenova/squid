@@ -109,7 +109,7 @@ static const squid_tps65185_power_config_t power_chip = {
 };
 
 static squid_err_t create_power(void* context, const squid_power_options_t* options,
-                                squid_board_ops_t* power_out) {
+                                squid_power_ops_t* power_out) {
     return squid_tps65185_create_ops(&power_chip, options, power_out);
 }
 
@@ -165,7 +165,7 @@ The display powers the panel up and down, checks it for faults, and drives every
 pixel again when it cannot know what the glass shows: on the first update, after
 a failed one, and after a calibration.
 
-**The parts underneath** (`squid_engine.h`, `squid_scan.h`, `squid_board.h`) can
+**The parts underneath** (`squid_engine.h`, `squid_scan.h`, `squid_power.h`) can
 be used directly for partial areas, other waveform modes or banded rendering, as
 `examples/first_light` does. Then powering the panel, checking it, and driving
 every pixel after a failure are up to you.

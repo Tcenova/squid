@@ -11,7 +11,7 @@ board:
 | Power, output enable, pins, bus packing | a board file | yes |
 
 All of it goes into one constant, a `squid_board_t`
-(`include/squid/squid_display.h`), which `squid_display_create()` takes. It can
+(`include/squid/squid_board.h`), which `squid_display_create()` takes. It can
 live in your project; squid needs no change for a new board. The README has an
 example.
 
@@ -61,8 +61,8 @@ column, such as column 1.
 
 ### 4. Panel power
 
-The display uses any power supply through a `squid_board_ops_t`
-(`include/squid/squid_board.h`): a set of functions and a `context` pointer that
+The display uses any power supply through a `squid_power_ops_t`
+(`include/squid/squid_power.h`): a set of functions and a `context` pointer that
 is passed to each of them. `create_power` creates the supply and fills that in.
 
 With a TPS65185 power chip, call squid's driver
@@ -72,7 +72,7 @@ and it does the sequencing, the safety rules below and VCOM calibration:
 
 ```c
 static squid_err_t create_power(void* context, const squid_power_options_t* options,
-                                squid_board_ops_t* power_out) {
+                                squid_power_ops_t* power_out) {
     return squid_tps65185_create_ops(&power_chip, options, power_out);
 }
 ```
@@ -93,7 +93,7 @@ and the longest time the display may keep the panel powered. The functions:
 | `is_powered` | tell whether the rails may still be up. Optional. |
 | `destroy` | free what `create_power` allocated, with the panel powered off. Optional. |
 
-The safe order of one update is in the header comment of `squid_board.h`.
+The safe order of one update is in the header comment of `squid_power.h`.
 
 ### 5. A waveform
 

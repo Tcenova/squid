@@ -259,7 +259,7 @@ void squid_engine_fill_glass_state(squid_engine_t* engine, uint8_t level);
  * known level (a clear to white first).
  *
  * The engine does not check panel power. Check it before and after each
- * update (squid_board_ops_t.check_power): an update scanned while the rails
+ * update (squid_power_ops_t.check_power): an update scanned while the rails
  * are down or faulted reaches the panel wrongly or not at all, yet the engine
  * reports success.
  */

@@ -56,7 +56,7 @@
 
 static const squid_panel_timing_t* panel;
 static squid_metalio_plus_t* board;
-static squid_board_ops_t power;
+static squid_power_ops_t power;
 
 static void power_off_now(void) {
     power.power_off(power.context);
@@ -402,7 +402,7 @@ void app_main(void) {
         printf("board creation failed\n");
         return;
     }
-    power = squid_metalio_plus_board_ops(board);
+    power = squid_metalio_plus_power_ops(board);
     print_temperatures();
     probe_analog_temperature_pin();
 

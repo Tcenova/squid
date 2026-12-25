@@ -24,7 +24,7 @@
  */
 #pragma once
 
-#include "squid_board.h"
+#include "squid_power.h"
 #include "squid_tps65185.h"
 #include "squid_vcom.h"
 
@@ -75,7 +75,7 @@ typedef struct {
     uint32_t output_disable_us;  /**< from outputs off to the rails dropping; 0: 12 us */
     uint8_t up_sequence_order;   /**< UPSEQ0; 0: 0xE4 */
     uint8_t up_sequence_delays;  /**< UPSEQ1; 0: 0x55 */
-    /** How measure_vcom calibrates (squid_board_ops_t); NULL:
+    /** How measure_vcom calibrates (squid_power_ops_t); NULL:
      * SQUID_TPS65185_VCOM_CALIBRATION_DEFAULTS. Must outlive the object. */
     const squid_tps65185_vcom_calibration_config_t* vcom_calibration;
 } squid_tps65185_power_config_t;
@@ -89,9 +89,9 @@ squid_err_t squid_tps65185_power_create(const squid_tps65185_power_config_t* con
 /** Powers off first. NULL is allowed. */
 void squid_tps65185_power_destroy(squid_tps65185_power_t* power);
 
-/** The board operations to give a display layer (squid_board.h). Valid until
+/** The power functions to give a display layer (squid_power.h). Valid until
  * destroy, which stays with the caller. */
-squid_board_ops_t squid_tps65185_power_board_ops(squid_tps65185_power_t* power);
+squid_power_ops_t squid_tps65185_power_ops(squid_tps65185_power_t* power);
 
 /**
  * For squid_board_t.create_power: creates the object with the display's options
@@ -99,7 +99,7 @@ squid_board_ops_t squid_tps65185_power_board_ops(squid_tps65185_power_t* power);
  * the one in `config`; a power_on_limit_ms in `config` is kept.
  */
 squid_err_t squid_tps65185_create_ops(const squid_tps65185_power_config_t* config,
-                                      const squid_power_options_t* options, squid_board_ops_t* ops_out);
+                                      const squid_power_options_t* options, squid_power_ops_t* ops_out);
 
 /** Changes power_on_limit_ms (0: 10 s), from the next power_on or set_vcom_enabled. */
 void squid_tps65185_power_set_limit(squid_tps65185_power_t* power, uint32_t power_on_limit_ms);

@@ -58,7 +58,7 @@ struct squid_metalio_plus {
     squid_board_t description;          /* see squid_metalio_plus_describe() */
 };
 
-static squid_err_t create_power(void* context, const squid_power_options_t* options, squid_board_ops_t* power_out);
+static squid_err_t create_power(void* context, const squid_power_options_t* options, squid_power_ops_t* power_out);
 static squid_err_t get_waveforms(void* context, squid_display_waveforms_t* waveforms_out);
 
 /* ------------------------------------------------------------------------- */
@@ -280,10 +280,10 @@ void squid_metalio_plus_destroy(squid_metalio_plus_t* board) {
 }
 
 /* squid_board_t.create_power: the board's own supply, which outlives the display. */
-static squid_err_t create_power(void* context, const squid_power_options_t* options, squid_board_ops_t* power_out) {
+static squid_err_t create_power(void* context, const squid_power_options_t* options, squid_power_ops_t* power_out) {
     squid_metalio_plus_t* board = context;
     if (!board->config.power_on_limit_ms) squid_tps65185_power_set_limit(board->power, options->power_on_limit_ms);
-    *power_out = squid_tps65185_power_board_ops(board->power);
+    *power_out = squid_tps65185_power_ops(board->power);
     if (!options->vcom_millivolts) return SQUID_OK;
     return squid_tps65185_power_set_vcom_millivolts(board->power, options->vcom_millivolts);
 }
@@ -301,8 +301,8 @@ const squid_board_t* squid_metalio_plus_describe(const squid_metalio_plus_t* boa
     return &board->description;
 }
 
-squid_board_ops_t squid_metalio_plus_board_ops(squid_metalio_plus_t* board) {
-    return squid_tps65185_power_board_ops(board->power);
+squid_power_ops_t squid_metalio_plus_power_ops(squid_metalio_plus_t* board) {
+    return squid_tps65185_power_ops(board->power);
 }
 
 squid_tps65185_power_t* squid_metalio_plus_power(squid_metalio_plus_t* board) {

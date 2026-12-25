@@ -46,7 +46,7 @@
  *   - the data window (XSTL) follows XLE; CKV idles high between scans
  *
  * The scan writes no panel power or output-enable lines: the board layer
- * (squid_board.h) owns those. With panel power off, scanning is harmless,
+ * (squid_power.h) owns those. With panel power off, scanning is harmless,
  * which is how the bring-up test runs it.
  *
  * SPDX-License-Identifier: MIT

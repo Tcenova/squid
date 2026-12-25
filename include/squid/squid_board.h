@@ -1,87 +1,55 @@
 /** @file
- * squid: panel power, as a set of functions. squid_tps65185_power.h implements
- * them for a TPS65185; a board with another supply provides its own.
- *
- * A board owns the panel power supply (high voltage rails and VCOM) and the
- * output-enable lines (XOE for the source drivers, MODE for the gate
- * drivers). The scan backend never touches them.
- *
- * Safe order for one update, which a display layer follows:
- *
- *   power_on()                 rails and VCOM up, outputs still disabled
- *   set_output_enable(true)
- *   ... scan frames ...
- *   set_output_enable(false)
- *   power_off()                outputs are disabled before the rails drop
- *
- * On any scan error, call power_off() straight away: a panel left powered
- * without scanning sits at a DC voltage, which can damage it.
+ * squid: a board description, for squid_display_create() (squid_display.h).
  *
  * SPDX-License-Identifier: MIT
  */
 #pragma once
 
+#include "squid_power.h"
+#include "squid_scan.h"
+#include "squid_timing.h"
 #include "squid_types.h"
+#include "squid_waveform.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+/** The waveforms the refresh types drive with. They must stay valid. */
+typedef struct {
+    const squid_waveform_t* full;    /**< its GC16, for SQUID_REFRESH_FULL and _CLEAR; required */
+    const squid_waveform_t* partial; /**< its GC16, for SQUID_REFRESH_PARTIAL; NULL: `full` */
+    const squid_waveform_t* fast;    /**< its DU, for SQUID_REFRESH_FAST; NULL: `full` */
+} squid_display_waveforms_t;
+
 /**
- * Scans `frame_count` frames of all-hold codes (the null waveform) and
- * returns when they are done. Supplied by the caller, who owns the scan.
+ * A board: how its panel is wired, powered and driven. Meant to be a constant
+ * (`static const` in C, `constexpr` in C++), so it stays in flash.
  */
-typedef squid_err_t (*squid_null_frame_scanner_t)(void* context, int frame_count);
-
-/** Panel power and output-enable control. */
 typedef struct {
-    void* context; /**< passed to every function */
+    const squid_panel_timing_t* panel; /**< a preset (squid_timing.h) or the board's own */
+    squid_scan_pins_t pins;            /**< where the panel signals are wired */
+    squid_code_packing_t packing;      /**< pixel order on the data bus */
 
-    /** Brings up the panel rails and VCOM. Leaves the outputs disabled. */
-    squid_err_t (*power_on)(void* context);
-
-    /** Disables the outputs, then drops VCOM and the rails. Always safe to
-     * call. An error means the rails may still be up: call it again, or cut
-     * the supply another way (a board may also keep trying by itself; see
-     * squid_tps65185_power_is_powered). */
-    squid_err_t (*power_off)(void* context);
-
-    /** XOE and MODE together. */
-    void (*set_output_enable)(void* context, bool enabled);
-
-    /** Checks that the panel is powered and that the power supply has had no
-     * fault since the last check. Returns SQUID_OK, or SQUID_ERR_POWER after
-     * powering the panel off. Call it before and after each update: an error
-     * after one means it may have been driven wrongly, so treat it like a
-     * failed update (see squid_engine_update). May be NULL if the board
-     * cannot tell. It may clear the power chip's latched status bits, so do
-     * not call it while a VCOM measurement is running. */
-    squid_err_t (*check_power)(void* context);
-
-    /* The rest may be NULL. */
-
-    /** Switches VCOM off or on with the rails up, so they can be held between
-     * updates. Off also disables the outputs. NULL: the rails are not held. */
-    squid_err_t (*set_vcom_enabled)(void* context, bool enabled);
-    /** Sets the VCOM magnitude to drive, in millivolts. */
-    squid_err_t (*set_vcom_millivolts)(void* context, int millivolts);
-    /** Measures the panel's VCOM magnitude without applying it. The panel is
-     * powered with its outputs enabled. */
-    squid_err_t (*measure_vcom)(void* context, squid_null_frame_scanner_t scan_null_frames,
-                                void* scanner_context, int* millivolts_out);
-    /** True while the rails are, or may still be, up. */
-    bool (*is_powered)(void* context);
-    /** Powers off and frees `context`. NULL: there is nothing to free. */
-    void (*destroy)(void* context);
-} squid_board_ops_t;
-
-/** What a display asks of a power supply when it creates one. */
-typedef struct {
-    int vcom_millivolts; /**< VCOM magnitude to drive; 0: the supply's default */
-    /** The longest the panel may need power without a break. A supply with a
-     * time limit of its own must allow this much. */
-    uint32_t power_on_limit_ms;
-} squid_power_options_t;
+    void* context; /**< passed to the functions below */
+    /**
+     * Creates the panel's power supply, with the panel unpowered, and fills in
+     * its functions: from a power chip driver (squid_tps65185_create_ops()) or
+     * the board's own. power_on, power_off and set_output_enable are required.
+     * Called once, by squid_display_create(); the display calls `destroy`.
+     * Return SQUID_ERR_UNSUPPORTED if the supply cannot drive the VCOM asked for.
+     */
+    squid_err_t (*create_power)(void* context, const squid_power_options_t* options,
+                                squid_power_ops_t* power_out);
+    /** The waveforms to drive with. Called once, by squid_display_create(). */
+    squid_err_t (*get_waveforms)(void* context, squid_display_waveforms_t* waveforms_out);
+    /** Optional. Called first by squid_display_create(): makes the power supply
+     * reachable and switches the panel's outputs off. */
+    squid_err_t (*prepare)(void* context);
+    /** Optional. The panel's temperature, which selects the waveform table.
+     * Without it, or if it fails, 25 °C is assumed. */
+    squid_err_t (*read_temperature)(void* context, int* celsius_out);
+} squid_board_t;
 
 #ifdef __cplusplus
 }

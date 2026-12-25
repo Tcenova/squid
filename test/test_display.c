@@ -152,7 +152,7 @@ static squid_err_t fake_temperature(void* context, int* celsius_out) {
 }
 
 static const squid_panel_timing_t test_panel = {.name = "test", .width = WIDTH, .height = HEIGHT, .bus_width_bits = 8};
-static const squid_board_ops_t full_power = {
+static const squid_power_ops_t full_power = {
     .power_on = fake_power_on,
     .power_off = fake_power_off,
     .set_output_enable = fake_output_enable,
@@ -163,13 +163,13 @@ static const squid_board_ops_t full_power = {
     .is_powered = fake_is_powered,
     .destroy = fake_destroy_power,
 };
-static const squid_board_ops_t minimal_power = {
+static const squid_power_ops_t minimal_power = {
     .power_on = fake_power_on,
     .power_off = fake_power_off,
     .set_output_enable = fake_output_enable,
 };
 static squid_power_options_t options_received;
-static squid_err_t create_full_power(void* context, const squid_power_options_t* options, squid_board_ops_t* power_out) {
+static squid_err_t create_full_power(void* context, const squid_power_options_t* options, squid_power_ops_t* power_out) {
     CHECK(context == &gray_waveform);
     options_received = *options;
     if (options->vcom_millivolts) driven_vcom_millivolts = options->vcom_millivolts;
@@ -178,14 +178,14 @@ static squid_err_t create_full_power(void* context, const squid_power_options_t*
     return SQUID_OK;
 }
 static squid_err_t create_minimal_power(void* context, const squid_power_options_t* options,
-                                        squid_board_ops_t* power_out) {
+                                        squid_power_ops_t* power_out) {
     (void)context;
     if (options->vcom_millivolts) return SQUID_ERR_UNSUPPORTED;
     *power_out = minimal_power;
     return SQUID_OK;
 }
 static squid_err_t create_incomplete_power(void* context, const squid_power_options_t* options,
-                                           squid_board_ops_t* power_out) {
+                                           squid_power_ops_t* power_out) {
     squid_err_t result = create_full_power(context, options, power_out);
     power_out->power_off = NULL;
     return result;

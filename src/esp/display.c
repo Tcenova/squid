@@ -41,7 +41,7 @@ struct squid_display {
     size_t image_bytes;
     squid_display_waveforms_t waveforms;
 
-    squid_board_ops_t power;
+    squid_power_ops_t power;
     SemaphoreHandle_t power_lock;       /* the fields below, against the hold timer */
     esp_timer_handle_t power_off_timer; /* ends the hold */
     bool powered;
@@ -71,7 +71,7 @@ static squid_err_t power_off_locked(squid_display_t* display) {
 
 /* Rails and VCOM up, outputs enabled: from the hold, or by a full power-up. */
 static squid_err_t power_on_locked(squid_display_t* display) {
-    const squid_board_ops_t* power = &display->power;
+    const squid_power_ops_t* power = &display->power;
     esp_timer_stop(display->power_off_timer);
     if (display->powered && ((power->check_power && power->check_power(power->context) != SQUID_OK) ||
                              power->set_vcom_enabled(power->context, true) != SQUID_OK)) {
@@ -93,7 +93,7 @@ static squid_err_t power_on_locked(squid_display_t* display) {
 /* After the panel was driven: starts the hold, or powers off when there is none
  * or the drive failed. */
 static void hold_or_power_off_locked(squid_display_t* display, bool succeeded) {
-    const squid_board_ops_t* power = &display->power;
+    const squid_power_ops_t* power = &display->power;
     if (succeeded && display->power_hold_ms && power->set_vcom_enabled &&
         power->set_vcom_enabled(power->context, false) == SQUID_OK &&
         esp_timer_start_once(display->power_off_timer, (uint64_t)display->power_hold_ms * 1000) == ESP_OK) {
@@ -230,7 +230,7 @@ squid_err_t squid_display_set_glass(squid_display_t* display, const uint8_t* ima
 
 squid_err_t squid_display_power_off(squid_display_t* display) {
     if (!display) return SQUID_ERR_ARG;
-    const squid_board_ops_t* power = &display->power;
+    const squid_power_ops_t* power = &display->power;
     xSemaphoreTake(display->power_lock, portMAX_DELAY);
     squid_err_t result = power_off_locked(display);
     xSemaphoreGive(display->power_lock);
@@ -259,7 +259,7 @@ static squid_err_t scan_null_frames(void* context, int frame_count) {
 
 squid_err_t squid_display_calibrate_vcom(squid_display_t* display, int* millivolts_out) {
     if (!display || !millivolts_out) return SQUID_ERR_ARG;
-    const squid_board_ops_t* power = &display->power;
+    const squid_power_ops_t* power = &display->power;
     if (!power->measure_vcom || !power->set_vcom_millivolts) return SQUID_ERR_UNSUPPORTED;
 
     const squid_panel_timing_t* panel = display->board->panel;
@@ -298,7 +298,7 @@ static squid_err_t create_power(squid_display_t* display, const squid_display_co
         .vcom_millivolts = config->vcom_millivolts,
         .power_on_limit_ms = config->power_hold_ms + POWER_LIMIT_MARGIN_MS,
     };
-    squid_board_ops_t power = {0};
+    squid_power_ops_t power = {0};
     squid_err_t result = display->board->create_power(display->board->context, &options, &power);
     if (result != SQUID_OK) return result;
     display->power = power;

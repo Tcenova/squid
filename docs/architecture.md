@@ -92,7 +92,7 @@ flowchart LR
   one pointer per panel row and scans that frame a given number of times.
 - The **board** owns panel power and the output-enable lines. The scan
   backend never touches them. The application switches power on before an
-  update and off after it (see `squid_board.h`).
+  update and off after it (see `squid_power.h`).
 
 ## One update
 
@@ -307,7 +307,7 @@ The backend checks the SPV setup and hold times against the panel's limits
 
 ## Power and safety
 
-Panel power is a set of functions (`squid_board_ops_t`): bring the panel's
+Panel power is a set of functions (`squid_power_ops_t`): bring the panel's
 high-voltage rails and VCOM up, take them down, enable the outputs, and check
 for power faults. The display object (`squid_display.h`) calls them around each
 update, and can hold the rails with VCOM off in between:

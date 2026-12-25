@@ -128,7 +128,7 @@ static squid_err_t power_off_locked(squid_tps65185_power_t* power) {
     return SQUID_OK;
 }
 
-/* squid_board_ops_t.power_off. */
+/* squid_power_ops_t.power_off. */
 static squid_err_t power_off(void* context) {
     squid_tps65185_power_t* power = context;
     xSemaphoreTake(power->power_lock, portMAX_DELAY);
@@ -198,7 +198,7 @@ static squid_err_t power_on_once(squid_tps65185_power_t* power) {
     return SQUID_OK;
 }
 
-/* squid_board_ops_t.power_on: the power-up sequence, retried after a failure. */
+/* squid_power_ops_t.power_on: the power-up sequence, retried after a failure. */
 static squid_err_t power_on(void* context) {
     squid_tps65185_power_t* power = context;
     xSemaphoreTake(power->power_lock, portMAX_DELAY);
@@ -368,23 +368,23 @@ done:
     return result;
 }
 
-/* squid_board_ops_t.set_output_enable. */
+/* squid_power_ops_t.set_output_enable. */
 static void set_output_enable(void* context, bool enabled) {
     squid_tps65185_power_t* power = context;
     power->config.set_output_enable(power->config.context, enabled);
 }
 
-/* squid_board_ops_t.set_vcom_enabled. */
+/* squid_power_ops_t.set_vcom_enabled. */
 static squid_err_t set_vcom_enabled(void* context, bool enabled) {
     return squid_tps65185_power_set_vcom_enabled(context, enabled);
 }
 
-/* squid_board_ops_t.set_vcom_millivolts. */
+/* squid_power_ops_t.set_vcom_millivolts. */
 static squid_err_t set_vcom_millivolts(void* context, int millivolts) {
     return squid_tps65185_power_set_vcom_millivolts(context, millivolts);
 }
 
-/* squid_board_ops_t.measure_vcom. */
+/* squid_power_ops_t.measure_vcom. */
 static squid_err_t measure_vcom(void* context, squid_null_frame_scanner_t scan_null_frames,
                                 void* scanner_context, int* millivolts_out) {
     squid_tps65185_power_t* power = context;
@@ -398,11 +398,11 @@ static squid_err_t measure_vcom(void* context, squid_null_frame_scanner_t scan_n
     return result;
 }
 
-/* squid_board_ops_t.is_powered. */
+/* squid_power_ops_t.is_powered. */
 static bool is_powered(void* context) { return squid_tps65185_power_is_powered(context); }
 
-squid_board_ops_t squid_tps65185_power_board_ops(squid_tps65185_power_t* power) {
-    squid_board_ops_t ops = {
+squid_power_ops_t squid_tps65185_power_ops(squid_tps65185_power_t* power) {
+    squid_power_ops_t ops = {
         .context = power,
         .power_on = power_on,
         .power_off = power_off,
@@ -416,11 +416,11 @@ squid_board_ops_t squid_tps65185_power_board_ops(squid_tps65185_power_t* power) 
     return ops;
 }
 
-/* squid_board_ops_t.destroy. */
+/* squid_power_ops_t.destroy. */
 static void destroy(void* context) { squid_tps65185_power_destroy(context); }
 
 squid_err_t squid_tps65185_create_ops(const squid_tps65185_power_config_t* config,
-                                      const squid_power_options_t* options, squid_board_ops_t* ops_out) {
+                                      const squid_power_options_t* options, squid_power_ops_t* ops_out) {
     if (!config || !options || !ops_out) return SQUID_ERR_ARG;
     squid_tps65185_power_config_t merged = *config;
     if (options->vcom_millivolts) merged.vcom_millivolts = options->vcom_millivolts;
@@ -428,7 +428,7 @@ squid_err_t squid_tps65185_create_ops(const squid_tps65185_power_config_t* confi
     squid_tps65185_power_t* power;
     squid_err_t result = squid_tps65185_power_create(&merged, &power);
     if (result != SQUID_OK) return result;
-    *ops_out = squid_tps65185_power_board_ops(power);
+    *ops_out = squid_tps65185_power_ops(power);
     ops_out->destroy = destroy;
     return SQUID_OK;
 }
