@@ -1,5 +1,6 @@
-# Host build and unit tests, plus a check that the vendored waveform files
-# are unmodified and the documentation figures are current. The ESP-IDF builds
+# Host build and unit tests, plus checks that the vendored waveform files are
+# unmodified, that PlatformIO and ESP-IDF build the same sources and that the
+# documentation figures are current. The ESP-IDF builds
 # are in esp-idf.yml.
 name: host tests
 
@@ -23,6 +24,9 @@ jobs:
         run: |
           (cd third_party/metalio_waveforms/src && sha256sum -c ../sha256sums.txt)
           (cd third_party/epdiy_waveforms/src && sha256sum -c ../sha256sums.txt)
+
+      - name: PlatformIO and ESP-IDF build the same files
+        run: python3 tools/check_library_sources.py
 
       - name: Build (warnings are errors)
         run: |

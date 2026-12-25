@@ -39,8 +39,9 @@ calibration.
 | `benchmarks/kernels/` | on-target check and timing of the row kernels (ESP32-S31) |
 | `tools/waveform_report.c` | prints what a waveform table does to each grey level |
 | `tools/doc_data.c`, `tools/doc_figures.py` | generate the figures in `docs/figures/` from squid's own code |
+| `tools/check_library_sources.py` | checks that `library.json` and `CMakeLists.txt` build the same files |
 | `docs/` | [how squid works](docs/architecture.md), [hardware accelerators](docs/hardware.md), [adding a board](docs/adding-a-board.md) |
-| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums, documentation figures up to date; ESP-IDF builds of the examples and the kernel benchmark |
+| `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums, matching source lists, documentation figures up to date; ESP-IDF builds of the examples and the kernel benchmark |
 | `CHANGELOG.md` | what changed in each version |
 
 ## Build and test on a PC
