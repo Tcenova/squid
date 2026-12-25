@@ -1,4 +1,4 @@
-// Links every part of squid that a display uses. Not meant to run.
+// Links every part of SQUID that a display uses. Not meant to run.
 // SPDX-License-Identifier: MIT
 #include <Arduino.h>
 

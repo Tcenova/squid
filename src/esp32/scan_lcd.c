@@ -1,5 +1,5 @@
 /*
- * squid: LCD_CAM + GDMA + MCPWM scan backend. See squid_scan.h for the signal
+ * SQUID: LCD_CAM + GDMA + MCPWM scan backend. See squid_scan.h for the signal
  * mapping and the line layout.
  *
  * Only the ESP32-S31 is implemented so far. Other targets build a stub that
@@ -425,7 +425,7 @@ static void IRAM_ATTR lcd_interrupt_handler(void* argument) {
 /* Setup helpers                                                              */
 /* ------------------------------------------------------------------------- */
 
-/* The squid error for an ESP-IDF error code. */
+/* The SQUID error for an ESP-IDF error code. */
 static squid_err_t from_esp_error(esp_err_t error) {
     switch (error) {
         case ESP_OK: return SQUID_OK;

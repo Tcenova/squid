@@ -1,5 +1,5 @@
 /*
- * squid tests: frame planner (src/core/plan.c).
+ * SQUID tests: frame planner (src/core/plan.c).
  * SPDX-License-Identifier: MIT
  */
 #include "plan.h"

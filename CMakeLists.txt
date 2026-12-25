@@ -1,4 +1,4 @@
-# squid: raw-parallel e-paper scan driver.
+# SQUID: raw-parallel e-paper scan driver.
 #
 # Two ways to build:
 #   - ESP-IDF component: when ESP_PLATFORM is defined (idf.py / PlatformIO).
@@ -109,7 +109,7 @@ add_subdirectory(benchmarks/host_render)
 add_executable(waveform_report tools/waveform_report.c)
 target_link_libraries(waveform_report PRIVATE squid squid_waveforms)
 
-# The data behind the figures in docs/figures, from squid's own timing,
+# The data behind the figures in docs/figures, from SQUID's own timing,
 # waveforms and engine (host only). tools/doc_figures.py draws them:
 #   ./build/doc_data docs/figures/figure_data.json && python3 tools/doc_figures.py
 add_executable(doc_data tools/doc_data.c)

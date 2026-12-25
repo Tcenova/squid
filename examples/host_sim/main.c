@@ -1,5 +1,5 @@
 /*
- * squid example: simulate updates on the Metalio E-Ink4-Plus panel (host only).
+ * SQUID example: simulate updates on the Metalio E-Ink4-Plus panel (host only).
  *
  * 1. Full GC16 update from white to a test pattern (16 gray bands and a
  *    checkerboard), driving every pixel.

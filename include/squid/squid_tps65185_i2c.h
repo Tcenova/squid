@@ -1,5 +1,5 @@
 /** @file
- * squid: TPS65185 register access through ESP-IDF's I2C driver (ESP-IDF only).
+ * SQUID: TPS65185 register access through ESP-IDF's I2C driver (ESP-IDF only).
  *
  * SPDX-License-Identifier: MIT
  */

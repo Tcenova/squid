@@ -1,5 +1,5 @@
 /** @file
- * squid: panel power, as a set of functions. squid_tps65185_power.h implements
+ * SQUID: panel power, as a set of functions. squid_tps65185_power.h implements
  * them for a TPS65185; a board with another supply provides its own.
  *
  * A board owns the panel power supply (high voltage rails and VCOM) and the

@@ -1,5 +1,5 @@
 /*
- * squid example: the display object (squid_display.h). Shows a grey ramp with a
+ * SQUID example: the display object (squid_display.h). Shows a grey ramp with a
  * full refresh, moves a square across it with partial and fast refreshes, and
  * powers the panel off.
  *

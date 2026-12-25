@@ -1,10 +1,10 @@
 /** @file
- * squid: Metalio's own waveform tables (the my_waveform* files), through squid
+ * SQUID: Metalio's own waveform tables (the my_waveform* files), through SQUID
  * types. epdiy's tables are in squid_epdiy_waveforms.h.
  *
  * The tables are vendored, unmodified, under third_party/metalio_waveforms:
  * MIT, with mindreset's eight-gray tables under Apache-2.0 (see PROVENANCE.md
- * there). This header is squid's own.
+ * there). This header is SQUID's own.
  *
  * SPDX-License-Identifier: MIT
  */

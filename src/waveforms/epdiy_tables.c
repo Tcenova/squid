@@ -1,8 +1,8 @@
 /*
- * squid: access to the vendored epdiy waveform tables.
+ * SQUID: access to the vendored epdiy waveform tables.
  *
  * The epdiy_*.h files define (not declare) their tables, so each must be
- * compiled exactly once: here. This file is squid's own code (MIT); the tables
+ * compiled exactly once: here. This file is SQUID's own code (MIT); the tables
  * it includes are LGPL-3.0, see third_party/epdiy_waveforms/PROVENANCE.md.
  *
  * SPDX-License-Identifier: MIT

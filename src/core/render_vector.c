@@ -1,5 +1,5 @@
 /*
- * squid: vector render kernel for the ESP32-S31 (PIE / Xespv 2.2).
+ * SQUID: vector render kernel for the ESP32-S31 (PIE / Xespv 2.2).
  *
  * GCC does not auto-vectorize for this extension and has no intrinsics for
  * it, so the kernel is written one instruction per macro (pie_ops.h). The

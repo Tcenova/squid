@@ -1,5 +1,5 @@
 /** @file
- * squid: Metalio E-Ink4-Plus board, revision 1.3/1.4 (ESP32-S31, 1216 x 684).
+ * SQUID: Metalio E-Ink4-Plus board, revision 1.3/1.4 (ESP32-S31, 1216 x 684).
  *
  *   Panel bus     D0..D7 GPIO8..15 (the S31's direct LCD data pads)
  *                 XCL GPIO16, XLE GPIO17, XSTL GPIO4, SPV GPIO35, CKV GPIO40

@@ -1,5 +1,5 @@
 /** @file
- * squid: a complete display from one board description (ESP-IDF only).
+ * SQUID: a complete display from one board description (ESP-IDF only).
  *
  * Describe the board once, as constant data and a few functions
  * (squid_board_t), create the display, and update it:

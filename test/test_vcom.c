@@ -1,5 +1,5 @@
 /*
- * squid tests: VCOM estimate from kick-back drift points (src/core/vcom.c).
+ * SQUID tests: VCOM estimate from kick-back drift points (src/core/vcom.c).
  * Expected numbers are worked out by hand in the comments.
  * SPDX-License-Identifier: MIT
  */

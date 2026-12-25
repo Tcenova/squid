@@ -1,5 +1,5 @@
 /** @file
- * squid: hardware scan backend (ESP-IDF only).
+ * SQUID: hardware scan backend (ESP-IDF only).
  *
  * Sends frames of drive rows to a raw-parallel panel with almost no CPU work:
  * queueing a frame writes its row addresses into one of three DMA lists and

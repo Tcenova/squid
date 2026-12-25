@@ -1,5 +1,5 @@
 /*
- * squid: access to the vendored Metalio waveform files, which are compiled
+ * SQUID: access to the vendored Metalio waveform files, which are compiled
  * unmodified from third_party/metalio_waveforms/src (see PROVENANCE.md there).
  *
  * SPDX-License-Identifier: MIT

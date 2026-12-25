@@ -1,5 +1,5 @@
 /*
- * squid tests: waveform table access (src/core/waveform.c).
+ * SQUID tests: waveform table access (src/core/waveform.c).
  * SPDX-License-Identifier: MIT
  */
 #include "squid/squid_waveform.h"

@@ -1,5 +1,5 @@
 /*
- * squid: update engine (see squid_engine.h).
+ * SQUID: update engine (see squid_engine.h).
  *
  * One update runs in three passes:
  *   analyze_rows()     per row: the span of 8-pixel groups that need driving

@@ -1,5 +1,5 @@
 /*
- * squid: minimal 8-bit grayscale PNG writer for the host tools.
+ * SQUID: minimal 8-bit grayscale PNG writer for the host tools.
  *
  * The image data is stored without compression ("stored" deflate blocks), so
  * no zlib is needed. Files are large but valid and open in any viewer.

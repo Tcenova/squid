@@ -1,6 +1,6 @@
 """Draw the SVG figures in docs/figures from docs/figures/figure_data.json.
 
-The data comes from squid's own code (tools/doc_data.c): the timing model,
+The data comes from SQUID's own code (tools/doc_data.c): the timing model,
 the scan backend's signal placement and example updates run on the real
 engine. This script only draws it.
 

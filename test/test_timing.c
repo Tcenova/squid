@@ -1,5 +1,5 @@
 /*
- * squid tests: scan timing model (src/core/timing.c, src/core/panels.c).
+ * SQUID tests: scan timing model (src/core/timing.c, src/core/panels.c).
  * Expected numbers are worked out by hand in the comments.
  * SPDX-License-Identifier: MIT
  */

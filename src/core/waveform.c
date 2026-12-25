@@ -1,5 +1,5 @@
 /*
- * squid: read access to waveform tables (see squid_waveform.h for the format).
+ * SQUID: read access to waveform tables (see squid_waveform.h for the format).
  * SPDX-License-Identifier: MIT
  */
 #include "squid/squid_waveform.h"

@@ -17,7 +17,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (1216 x 684 panel, called ED047TC2 or E0470A14-AF by the vendor; TPS65185 power chip). |
-| ESP32-S3 | **Planned, not working yet.** The chip has what squid needs: LCD_CAM, MCPWM, DMA, and vector instructions that match the ones the S31 kernels use. Still missing: the scan backend (for now a stub that returns `SQUID_ERR_UNSUPPORTED`), a board file, and the S3 version of the vector kernels, so S3 builds use the plain C kernels. The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1); nothing has run on an S3. |
+| ESP32-S3 | **Planned, not working yet.** The chip has what SQUID needs: LCD_CAM, MCPWM, DMA, and vector instructions that match the ones the S31 kernels use. Still missing: the scan backend (for now a stub that returns `SQUID_ERR_UNSUPPORTED`), a board file, and the S3 version of the vector kernels, so S3 builds use the plain C kernels. The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1); nothing has run on an S3. |
 
 ## Layout
 
@@ -34,7 +34,7 @@ calibration.
 | `third_party/epdiy_types/` | epdiy's declarations of the waveform data types (no code); LGPL-3.0, see `PROVENANCE.md` |
 | `third_party/metalio_waveforms/` | Metalio's own waveform additions (`my_waveform*`) and mindreset's gray8 tables, copied verbatim; MIT (Metalio) and Apache-2.0 (gray8), see `PROVENANCE.md` |
 | `test/` | host unit tests (`ctest`) |
-| `test/platformio/` | builds squid as a PlatformIO library (compile only) |
+| `test/platformio/` | builds SQUID as a PlatformIO library (compile only) |
 | `examples/host_sim/` | simulates GC16 and DU updates on the 1216 x 684 panel, writes PNGs and a VCD |
 | `examples/common/metalio_plus/` | the board file of the examples below; not part of the library |
 | `examples/display/` | ESP32-S31, Metalio E-Ink4-Plus: the display object: a full image, then partial and fast updates |
@@ -43,9 +43,9 @@ calibration.
 | `benchmarks/host_render/` | render cost on the host (ratios between versions, not target numbers) |
 | `benchmarks/kernels/` | on-target check and timing of the row kernels (ESP32-S31) |
 | `tools/waveform_report.c` | prints what a waveform table does to each grey level |
-| `tools/doc_data.c`, `tools/doc_figures.py` | generate the figures in `docs/figures/` from squid's own code |
+| `tools/doc_data.c`, `tools/doc_figures.py` | generate the figures in `docs/figures/` from SQUID's own code |
 | `tools/check_library_sources.py` | checks that `library.json` and `CMakeLists.txt` build the same files |
-| `docs/` | [how squid works](docs/architecture.md), [hardware accelerators](docs/hardware.md), [adding a board](docs/adding-a-board.md) |
+| `docs/` | [how SQUID works](docs/architecture.md), [hardware accelerators](docs/hardware.md), [adding a board](docs/adding-a-board.md) |
 | `.github/workflows/` | CI: host build with warnings as errors, unit tests, simulator run, vendored-file checksums, matching source lists, documentation figures up to date; ESP-IDF builds of the examples and the kernel benchmark; PlatformIO builds |
 | `CHANGELOG.md` | what changed in each version |
 
@@ -66,9 +66,9 @@ ctest --test-dir build --output-on-failure
 idf.py -C examples/first_light set-target esp32s31 build flash monitor
 ```
 
-## Add squid to a project
+## Add SQUID to a project
 
-- **ESP-IDF:** squid is a component (`idf_component.yml`, `CMakeLists.txt` at
+- **ESP-IDF:** SQUID is a component (`idf_component.yml`, `CMakeLists.txt` at
   the top level). Put the repository (for example as a git submodule) in your
   project's `components/` directory, or add its path to `EXTRA_COMPONENT_DIRS`
   as the examples do. Keep the directory name `squid`: ESP-IDF names a
@@ -78,17 +78,17 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
   newer. The official `espressif32` platform (9.0.0) has no ESP32-S31 yet, so use
   pioarduino's (61.04.00): `test/platformio/platformio.ini` is a working setup.
 - **Requirements:** ESP-IDF 6.1.1 or newer (6.1.1 is the version tested; 6.1
-  has only preview support for the ESP32-S31 and does not build squid), PSRAM enabled
+  has only preview support for the ESP32-S31 and does not build SQUID), PSRAM enabled
   (`CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_USE_MALLOC=y`) for the image and frame
   buffers. The examples' `sdkconfig.defaults` show a working set.
 
-## Using squid
+## Using SQUID
 
 Describe the board once, create a display, and update it. Calls that can fail
 return a `squid_err_t`; check them in real code.
 
 **The board** is one constant: the panel, its wiring, its power supply and a few
-functions. This one has a TPS65185 power chip, which squid has a driver for:
+functions. This one has a TPS65185 power chip, which SQUID has a driver for:
 
 ```c
 #include "squid/squid_display.h"
@@ -188,7 +188,7 @@ every pixel after a failure are up to you.
   the first frame instead of after the table's leading idle frames. Each pixel
   still gets its exact table sequence, so the drive (and its DC balance) is
   unchanged; only when it happens moves.
-- Tables with per-phase times are refused (`SQUID_ERR_ARG`): squid scans every
+- Tables with per-phase times are refused (`SQUID_ERR_ARG`): SQUID scans every
   frame at the panel's one frame period. Among the bundled tables this
   concerns epdiy's ED047TC1 (all of it) and two temperature ranges of its
   ED047TC2 (see `squid_epdiy_waveforms.h`).
@@ -202,7 +202,7 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 - **Panels:** the scan backend drives an 8-bit data bus and widths that are a
   multiple of 16 pixels. The display object needs a multiple of 32, and
   width x height a multiple of 64.
-- **LCD_CAM is squid's alone.** The scan cannot share it with esp_lcd or a
+- **LCD_CAM is SQUID's alone.** The scan cannot share it with esp_lcd or a
   camera driver; `squid_scan_create` returns `SQUID_ERR_STATE` then.
 - **No automatic light sleep while a display exists.** The CKV timer holds
   ESP-IDF's lock against it (with `CONFIG_PM_ENABLE`).
@@ -216,7 +216,7 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 - **Interrupt latency.** Writing a rendered frame back from the cache goes
   through `esp_cache_msync`, which masks interrupts on that core while it
   works. Code that needs very low latency belongs on the other core.
-- **Pin levels after a stalled scan.** If the scan hardware stalls, squid stops
+- **Pin levels after a stalled scan.** If the scan hardware stalls, SQUID stops
   it and returns `SQUID_ERR_TIMING` (`squid_engine_update` then returns
   `SQUID_ERR_SINK`, as for every scan error). The levels the panel pins stop at have
   not been measured, so switch the panel's outputs and power off on any
@@ -242,7 +242,7 @@ rendering every phase.
 
 ## License
 
-squid's own code is **MIT** (`LICENSE`). It includes waveform data from
+SQUID's own code is **MIT** (`LICENSE`). It includes waveform data from
 other projects, each with its license and origin next to it:
 
 | Folder | License |

@@ -1,5 +1,5 @@
 /*
- * squid: the ESP32-S31 / ESP32-P4 vector instructions (Xespv 2.2, "PIE")
+ * SQUID: the ESP32-S31 / ESP32-P4 vector instructions (Xespv 2.2, "PIE")
  * used by the render kernel, one macro per instruction.
  *
  * On a chip with the extension (__riscv_xespv) each macro emits the real

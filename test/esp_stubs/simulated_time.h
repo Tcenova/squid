@@ -1,5 +1,5 @@
 /*
- * squid tests: simulated time, timers and semaphores behind the ESP-IDF stubs.
+ * SQUID tests: simulated time, timers and semaphores behind the ESP-IDF stubs.
  * Defines them: include it once per test program, after test_framework.h.
  * SPDX-License-Identifier: MIT
  */

@@ -1,5 +1,5 @@
 /*
- * squid tests: PNG and VCD writers (src/sim/png.c, src/sim/vcd.c).
+ * SQUID tests: PNG and VCD writers (src/sim/png.c, src/sim/vcd.c).
  * Each file is written, then read back and checked by an independent parser.
  * SPDX-License-Identifier: MIT
  */

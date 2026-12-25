@@ -1,5 +1,5 @@
 /*
- * squid: VCOM estimate from kick-back drift measurements (see squid_vcom.h).
+ * SQUID: VCOM estimate from kick-back drift measurements (see squid_vcom.h).
  * SPDX-License-Identifier: MIT
  */
 #include "squid/squid_vcom.h"

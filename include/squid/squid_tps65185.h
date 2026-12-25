@@ -1,5 +1,5 @@
 /** @file
- * squid: TI TPS65185 e-paper power chip, register access (ESP-IDF only).
+ * SQUID: TI TPS65185 e-paper power chip, register access (ESP-IDF only).
  *
  * The chip makes the panel's high voltage rails (VPOS/VNEG for the sources,
  * VGH/VGL for the gates, VDDH/VEE) and VCOM. Besides I2C it has three
@@ -75,7 +75,7 @@ typedef struct {
 #define SQUID_TPS65185_VCOM2_ACQUIRE 0x80        /**< ACQ: start a kick-back measurement */
 #define SQUID_TPS65185_VCOM2_HIGH_IMPEDANCE 0x20 /**< HiZ: disconnect the VCOM amplifier */
 #define SQUID_TPS65185_VCOM2_AVERAGE_SHIFT 3     /**< AVG[1:0]: 0 = 1, 1 = 2, 2 = 4, 3 = 8 */
-/* Bit 6 (PROG) writes VCOM into the chip's nonvolatile memory. squid never sets it. */
+/* Bit 6 (PROG) writes VCOM into the chip's nonvolatile memory. SQUID never sets it. */
 
 /* INT1 bits (datasheet SLVSAQ8G, INT1 register table). Reading INT1 clears them. */
 #define SQUID_TPS65185_INTERRUPT_1_TEMPERATURE_CHANGE 0x80 /**< DTX: thermistor changed by 2 °C or more */

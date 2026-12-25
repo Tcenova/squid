@@ -1,4 +1,4 @@
-# squid host unit tests. Each test_*.c is its own executable and ctest entry.
+# SQUID host unit tests. Each test_*.c is its own executable and ctest entry.
 # SPDX-License-Identifier: MIT
 
 add_library(squid_test_support STATIC synthetic_waveforms.c)

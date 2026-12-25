@@ -1,5 +1,5 @@
 /** @file
- * squid: panel power from a TI TPS65185 (ESP-IDF only).
+ * SQUID: panel power from a TI TPS65185 (ESP-IDF only).
  *
  * Everything a board with this chip needs beyond its wiring: the power-up and
  * power-down sequences with retries, the fault check, a time limit on staying
@@ -122,7 +122,7 @@ typedef struct {
     uint8_t enable_register;    /**< ENABLE (0x01) */
     int vcom_millivolts;        /**< from VCOM1/VCOM2 */
     /** VCOM1/VCOM2 as the chip loaded them from its nonvolatile memory at the
-     * last wake-up, before squid wrote its own value (0: not read yet).
+     * last wake-up, before SQUID wrote its own value (0: not read yet).
      * If the panel maker programmed the panel's VCOM, it is here. */
     int power_up_vcom_millivolts;
     uint8_t interrupt_1;        /**< INT1 (0x07): bit 6 thermal shutdown, bit 2 UVLO */

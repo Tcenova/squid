@@ -1,9 +1,9 @@
 # Hardware accelerators
 
-squid keeps the CPU out of the panel timing. Peripherals generate every
+SQUID keeps the CPU out of the panel timing. Peripherals generate every
 panel signal and move every byte of pixel data; the CPU only renders frames
-and rewrites DMA list entries. This page explains each peripheral squid uses,
-what it does there, and why. [How squid works](architecture.md) explains the
+and rewrites DMA list entries. This page explains each peripheral SQUID uses,
+what it does there, and why. [How SQUID works](architecture.md) explains the
 update flow around them.
 
 The scan backend (`src/esp32/scan_lcd.c`) exists for the **ESP32-S31 only**.
@@ -81,7 +81,7 @@ Some details matter:
   decision point of the last frame, so frames follow each other with no gap.
 - **HSYNC position.** SPV (VSYNC) changes at the start of a line. The gate
   driver needs SPV to be stable for a setup time before CKV falls (at least
-  100 ns for the example panel, from the datasheet of a related panel). squid moves
+  100 ns for the example panel, from the datasheet of a related panel). SQUID moves
   XLE (HSYNC) far enough into the line with the HSYNC position register for
   about 400 ns of setup; CKV falls just after XLE starts. (At 20 MHz that is
   7 clocks, for 412 ns.)
@@ -89,7 +89,7 @@ Some details matter:
   dummy byte as on the ESP32-S3).
 - **Clock gate.** The S31's LCD_CAM has a second clock gate and divider in
   its own LCD_CLOCK register that ESP-IDF 6.1 leaves at reset values (clock
-  off, divide by 4). squid sets them itself.
+  off, divide by 4). SQUID sets them itself.
 - **Interrupts.** A frame-end interrupt (VSYNC end) collects frame timing
   statistics and stops the stream cleanly. The same interrupt counts FIFO
   underruns, which should never happen. If one does, the panel has received
@@ -103,7 +103,7 @@ LCD_CAM gets its data from a GDMA channel on the AXI bus, which can read
 PSRAM directly. GDMA follows a **linked list** of items. Each item holds a
 control word (length, flags), a buffer address and a link to the next item.
 
-squid builds four lists when the scan is created, in internal RAM:
+SQUID builds four lists when the scan is created, in internal RAM:
 
 - **Three slot lists**, one per queue slot. Each has one item per data
   line, each pointing at one row (width / 4 bytes). Queueing a frame writes
@@ -155,7 +155,7 @@ slot list. The [frame figure](architecture.md#lines-and-frames) shows both
 lists.
 
 The ESP-IDF functions that edit lists live in flash and may not be called
-from an interrupt. squid therefore writes the link field directly, at its
+from an interrupt. SQUID therefore writes the link field directly, at its
 offset in the item (checked against a list built by ESP-IDF when the scan is
 created).
 
@@ -168,7 +168,7 @@ reads what the CPU rendered.
 
 ## MCPWM: the gate clock
 
-The gate driver's clock (CKV) is not an LCD_CAM signal. squid makes it with
+The gate driver's clock (CKV) is not an LCD_CAM signal. SQUID makes it with
 an MCPWM timer:
 
 - The timer counts up at 80 MHz (12.5 ns steps). Its period is 65,535 ticks
@@ -178,7 +178,7 @@ an MCPWM timer:
   CKV cannot drift from the lines.
 - Two comparators set CKV low just after the reset and high again after
   the derived CKV low time (1,100 ns in the example). The sync path adds
-  about 4 ticks of delay (measured on the S31), which squid subtracts.
+  about 4 ticks of delay (measured on the S31), which SQUID subtracts.
 - Between scans, the GPIO matrix disconnects the pin from the generator and
   the pin holds its idle level (high). Before a stream starts, a software
   sync **parks** the count where no edge is due, then XLE takes over again.
@@ -194,7 +194,7 @@ stable. The
 
 The ESP32-S31 has a 128-bit SIMD extension (Xespv 2.2, also called PIE),
 with eight 128-bit registers q0..q7. GCC neither auto-vectorizes for it nor
-offers intrinsics, so squid writes the kernels one instruction per macro
+offers intrinsics, so SQUID writes the kernels one instruction per macro
 (`src/core/pie_ops.h`). Each macro has a C model of the instruction, written
 from the Technical Reference Manual. The host tests run the kernels on the
 model and compare them with the plain C kernels. `benchmarks/kernels` checks
@@ -269,15 +269,15 @@ on.
 A panel needs several high voltages: about ±15 V for the source drivers,
 about +22 V and −20 V for the gate drivers, and VCOM, a small negative
 voltage set per panel. The TI TPS65185 is a common power chip for this, and
-squid includes support for it: register access (`squid_tps65185.h`, with
+SQUID includes support for it: register access (`squid_tps65185.h`, with
 `squid_tps65185_i2c.h` for ESP-IDF's I2C driver) and the sequences, fault checks
-and VCOM calibration (`squid_tps65185_power.h`). squid reaches the chip only
+and VCOM calibration (`squid_tps65185_power.h`). SQUID reaches the chip only
 through register read and write functions, so a board can put it on any I2C bus,
 behind its own driver. The chip's control lines (WAKEUP, PWRUP, VCOM_CTRL) and
 its PWR_GOOD output are wired by the board: they may be GPIOs or, as on the test
 board, pins of an I/O expander.
 
-squid uses the chip's features:
+SQUID uses the chip's features:
 
 - **Power sequencing** (datasheet SLVSAQ8G): wake up, set the rail order,
   raise PWRUP, wait for PWR_GOOD, enable the rails, set VCOM, wait until
@@ -285,11 +285,11 @@ squid uses the chip's features:
 - **VCOM switching**: VCOM can be off while the rails stay up between
   updates, which saves the power-up time of the next one.
 - **Fault reporting**: the INT1 and INT2 registers latch thermal shutdown,
-  undervoltage and VCOM faults, and reading them clears them. squid clears
+  undervoltage and VCOM faults, and reading them clears them. SQUID clears
   them after power-up, so `check_power()` sees only faults since then.
 - **VCOM kick-back measurement** (datasheet section 8.3.7.1): the chip
   floats the VCOM pin while null frames are scanned, then converts the
-  voltage the panel's backplane settles to. squid uses short floats at
+  voltage the panel's backplane settles to. SQUID uses short floats at
   several start levels and fits a line through them (see `squid_vcom.h`).
 - **Thermistor reading**, when a thermistor is fitted. The waveform tables
   are chosen by temperature.
@@ -297,7 +297,7 @@ squid uses the chip's features:
 ## Bring-up instruments
 
 `examples/scan_bringup` checks the scan signals with the panel power off. It
-uses two more peripherals to measure squid's own output on the chip:
+uses two more peripherals to measure SQUID's own output on the chip:
 
 - **PCNT** (pulse counters) counts the edges of XCL, XLE, XSTL, SPV and CKV
   over a scan, to check the counts per line and per frame.

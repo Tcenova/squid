@@ -1,5 +1,5 @@
 /*
- * squid tests: the display object (src/display.c) with the real engine, a
+ * SQUID tests: the display object (src/display.c) with the real engine, a
  * simulated panel in place of the scan backend, a recording power supply and
  * simulated time.
  * SPDX-License-Identifier: MIT

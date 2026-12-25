@@ -1,4 +1,4 @@
-/* squid host stub (MIT): just enough of esp_log.h for the vendored waveforms. */
+/* SQUID host stub (MIT): just enough of esp_log.h for the vendored waveforms. */
 #pragma once
 #include <stdio.h>
 #define ESP_LOGE(tag, fmt, ...) fprintf(stderr, "E %s: " fmt "\n", tag, ##__VA_ARGS__)

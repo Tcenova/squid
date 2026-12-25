@@ -1,5 +1,5 @@
 /*
- * squid: Metalio E-Ink4-Plus board. See squid_board_metalio_plus.h for the
+ * SQUID: Metalio E-Ink4-Plus board. See squid_board_metalio_plus.h for the
  * pin map.
  *
  * SPDX-License-Identifier: MIT

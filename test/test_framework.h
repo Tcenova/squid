@@ -1,5 +1,5 @@
 /*
- * squid: a very small unit-test framework for the host tests.
+ * SQUID: a very small unit-test framework for the host tests.
  *
  * Usage:
  *   static void test_something(void) { CHECK(1 + 1 == 2); CHECK_EQUAL_INT(4, 2 * 2); }

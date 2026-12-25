@@ -1,6 +1,6 @@
 # Adding a board
 
-squid splits a display into four parts. Only the last two are specific to a
+SQUID splits a display into four parts. Only the last two are specific to a
 board:
 
 | Part | Where | Board-specific? |
@@ -12,7 +12,7 @@ board:
 
 All of it goes into one constant, a `squid_board_t`
 (`include/squid/squid_board.h`), which `squid_display_create()` takes. It can
-live in your project; squid needs no change for a new board. The README has an
+live in your project; SQUID needs no change for a new board. The README has an
 example.
 
 | `squid_board_t` field | Section below |
@@ -23,7 +23,7 @@ example.
 | `get_waveforms`, `read_temperature` | 5. A waveform |
 | `context` | passed to the board's functions; for a board with state of its own |
 
-`examples/common/` has the board squid is tested on, as an example. No board is
+`examples/common/` has the board SQUID is tested on, as an example. No board is
 part of the library.
 
 ## What a board provides
@@ -71,7 +71,7 @@ The display uses any power supply through a `squid_power_ops_t`
 (`include/squid/squid_power.h`): a set of functions and a `context` pointer that
 is passed to each of them. `create_power` creates the supply and fills that in.
 
-With a TPS65185 power chip, call squid's driver
+With a TPS65185 power chip, call SQUID's driver
 (`include/squid/squid_tps65185_power.h`). Give it register access and three
 functions (drive the control lines, read PWR_GOOD, switch the output enables),
 and it does the sequencing, the safety rules below and VCOM calibration:
@@ -104,20 +104,20 @@ The safe order of one update is in the header comment of `squid_power.h`.
 
 Waveform tables belong to a panel's film, not to a board: each set of tables
 in `third_party/` is for the panel its `PROVENANCE.md` names. Another panel
-needs its own tables, ideally from the panel or board maker. squid does not
+needs its own tables, ideally from the panel or board maker. SQUID does not
 derive tables.
 
 `get_waveforms` returns the tables for full, partial and fast refreshes (only
 the first is required). `read_temperature` selects the table's temperature range;
 without it, 25 °C is assumed.
 
-A table may give each phase its own row on-time (`phase_times`). squid scans
+A table may give each phase its own row on-time (`phase_times`). SQUID scans
 every frame alike and refuses such a table (`SQUID_ERR_ARG`).
 
 ## Safety rules for the power code
 
 A panel left powered while nothing scans it sits at a DC voltage, which can
-damage it. squid guards against this in these ways. A new
+damage it. SQUID guards against this in these ways. A new
 board should do the same:
 
 - **Switch the power chip off when the board is created.** If the power
@@ -134,7 +134,7 @@ board should do the same:
   really falls to about 0 V: some power chips need a pin wired to discharge it.
 - **Outputs off before the rails drop**, for at least the time the panel's
   datasheet gives.
-- **Power off on any error.** That includes a failed power-on: squid's
+- **Power off on any error.** That includes a failed power-on: SQUID's
   TPS65185 driver retries a full power cycle up to three times, then stays off.
 - **Power off before sleep and restarts.** Call `squid_display_power_off()`, and
   check its result, before deep sleep, a light sleep the application starts
@@ -143,7 +143,7 @@ board should do the same:
 - **Do not repeat a failing update without a pause.** Each attempt can drive the
   panel part of the way, and the missing part leaves a DC voltage behind.
 
-squid's display object and TPS65185 driver do all of this, except the last two,
+SQUID's display object and TPS65185 driver do all of this, except the last two,
 which are the application's. Its register access goes through two
 functions, so it works over ESP-IDF I2C (`squid_tps65185_i2c.h`) or a bus
 that another driver owns. Reading the fault bits clears them, so `check_power`

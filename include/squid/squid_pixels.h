@@ -1,5 +1,5 @@
 /** @file
- * squid: small helpers for 4-bit images and packed drive rows.
+ * SQUID: small helpers for 4-bit images and packed drive rows.
  *
  * For building target images (one pixel at a time, or from a 1-bit row) and,
  * in frame sinks, for reading the drive codes the engine sends.

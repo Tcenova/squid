@@ -1,5 +1,5 @@
 /*
- * squid: a complete display from one board description. See squid_display.h.
+ * SQUID: a complete display from one board description. See squid_display.h.
  *
  * SPDX-License-Identifier: MIT
  */

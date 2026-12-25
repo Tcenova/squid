@@ -1,5 +1,5 @@
 /*
- * squid benchmark: CPU cost of rendering, on the host.
+ * SQUID benchmark: CPU cost of rendering, on the host.
  *
  * Host numbers do not transfer to an ESP32 in absolute terms (different
  * core, caches and memory), but the ratios between versions and scenarios are

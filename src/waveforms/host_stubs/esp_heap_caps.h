@@ -1,4 +1,4 @@
-/* squid host stub (MIT): heap_caps_* map to the C heap on the host. */
+/* SQUID host stub (MIT): heap_caps_* map to the C heap on the host. */
 #pragma once
 #include <stdlib.h>
 #define MALLOC_CAP_SPIRAM   (1u << 10)

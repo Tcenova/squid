@@ -1,5 +1,5 @@
 /** @file
- * squid: esp_timer task helper. Internal to the library (not a public header).
+ * SQUID: esp_timer task helper. Internal to the library (not a public header).
  *
  * SPDX-License-Identifier: MIT
  */

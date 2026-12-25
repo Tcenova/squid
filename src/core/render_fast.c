@@ -1,5 +1,5 @@
 /*
- * squid: optimized portable drive-code kernel (see kernels.h).
+ * SQUID: optimized portable drive-code kernel (see kernels.h).
  *
  * How one step of 8 pixels works. A 4-bit row stores pixel 2k in the low
  * nibble and pixel 2k+1 in the high nibble of byte k. Loading 4 bytes as a
@@ -24,7 +24,7 @@
 #include "squid/squid_pixels.h"
 
 #if defined(__BYTE_ORDER__) && __BYTE_ORDER__ != __ORDER_LITTLE_ENDIAN__
-#error "squid's word-at-a-time kernel assumes a little-endian CPU (every ESP32 is)"
+#error "SQUID's word-at-a-time kernel assumes a little-endian CPU (every ESP32 is)"
 #endif
 
 #define LOW_NIBBLES 0x0F0F0F0Fu

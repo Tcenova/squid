@@ -1,5 +1,5 @@
 /*
- * squid on-target frame and update benchmark.
+ * SQUID on-target frame and update benchmark.
  *
  * Measures what the kernel numbers alone do not show: the cost of whole
  * frames and whole updates when the large buffers live where they will live

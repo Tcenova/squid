@@ -1,5 +1,5 @@
 /*
- * squid: host panel simulator (see squid_sim.h for the model and its limits).
+ * SQUID: host panel simulator (see squid_sim.h for the model and its limits).
  * SPDX-License-Identifier: MIT
  */
 #include <stdlib.h>

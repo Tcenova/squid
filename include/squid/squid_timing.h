@@ -1,5 +1,5 @@
 /** @file
- * squid: scan timing model.
+ * SQUID: scan timing model.
  *
  * A panel is described with datasheet-style numbers (squid_panel_timing_t).
  * squid_timing_derive() turns them into the line and frame timing that the scan

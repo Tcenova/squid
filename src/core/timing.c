@@ -1,5 +1,5 @@
 /*
- * squid: scan timing model (see squid_timing.h for the line layout).
+ * SQUID: scan timing model (see squid_timing.h for the line layout).
  * SPDX-License-Identifier: MIT
  */
 #include "squid/squid_timing.h"

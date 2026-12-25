@@ -1,5 +1,5 @@
 /** @file
- * squid: row-level pixel kernels. Internal to the library (not a public
+ * SQUID: row-level pixel kernels. Internal to the library (not a public
  * header): these may change in any version.
  *
  * These portable C functions are the reference implementations. The vector

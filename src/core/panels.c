@@ -1,5 +1,5 @@
 /*
- * squid: panel timing presets.
+ * SQUID: panel timing presets.
  *
  * Sources are given per panel. "Driver code" values are known to work, but are
  * not limits.

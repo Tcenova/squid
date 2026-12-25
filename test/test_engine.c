@@ -1,5 +1,5 @@
 /*
- * squid tests: update engine (src/core/engine.c), using the simulator and a
+ * SQUID tests: update engine (src/core/engine.c), using the simulator and a
  * recording sink.
  * SPDX-License-Identifier: MIT
  */

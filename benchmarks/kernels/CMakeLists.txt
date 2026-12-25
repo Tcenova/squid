@@ -1,9 +1,9 @@
-# On-target kernel check and benchmark for squid.
+# On-target kernel check and benchmark for SQUID.
 #   . ~/esp/esp-idf/export.sh
 #   idf.py -C benchmarks/kernels set-target esp32s31 build   (or esp32s3: builds, never run)
 # SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.16)
-# The repository root is the squid component.
+# The repository root is the SQUID component.
 set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../..")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(squid_kernel_bench)

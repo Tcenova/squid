@@ -1,5 +1,5 @@
 /*
- * squid: TPS65185 register access. See squid_tps65185.h.
+ * SQUID: TPS65185 register access. See squid_tps65185.h.
  *
  * SPDX-License-Identifier: MIT
  */

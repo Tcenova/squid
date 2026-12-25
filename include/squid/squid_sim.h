@@ -1,5 +1,5 @@
 /** @file
- * squid: host simulator and debug output (built for the host only).
+ * SQUID: host simulator and debug output (built for the host only).
  *
  * The panel model is deliberately simple. It is meant to show whether a
  * pipeline drives the right pixels, in the right direction, for the right
@@ -65,7 +65,7 @@ int32_t squid_sim_panel_max_abs_net_drive(const squid_sim_panel_t* panel);
 squid_err_t squid_png_write_gray8(const char* path, const uint8_t* pixels, int width, int height);
 /** Write the simulated panel's reflectance as a PNG. */
 squid_err_t squid_sim_panel_write_png(const squid_sim_panel_t* panel, const char* path);
-/** Write a 4-bit image (squid layout) as a PNG. */
+/** Write a 4-bit image (SQUID layout) as a PNG. */
 squid_err_t squid_png_write_levels4(const char* path, const uint8_t* image, int width, int height);
 
 /**

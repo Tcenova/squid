@@ -1,5 +1,5 @@
 /** @file
- * squid: update engine.
+ * SQUID: update engine.
  *
  * Turns "show this 4-bit image" into a sequence of scanned frames:
  *   1. compare the target image with the glass state, find the rows that need
@@ -184,7 +184,7 @@ typedef struct {
     const squid_waveform_t* waveform; /**< tables to drive with (see squid_waveform.h) */
     int mode;                    /**< SQUID_MODE_* */
     int temperature_celsius;     /**< picks the waveform's temperature range; the caller measures
-                                    it (squid reads no sensor). 25 if none is available. */
+                                    it (SQUID reads no sensor). 25 if none is available. */
     const squid_rect_t* area;      /**< NULL = whole panel; widened horizontally to multiples of 8 */
     unsigned flags;              /**< SQUID_UPDATE_* */
 } squid_update_request_t;

@@ -1,5 +1,5 @@
 /*
- * squid tests: row kernels (src/core/pixels.c).
+ * SQUID tests: row kernels (src/core/pixels.c).
  *
  * Besides checking each kernel against a direct per-pixel computation, the
  * packing is checked against an independent formula: epdiy's word-at-a-time

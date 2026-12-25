@@ -1,5 +1,5 @@
 /*
- * squid: row copier on the AXI GDMA (see squid_dma_copier.h).
+ * SQUID: row copier on the AXI GDMA (see squid_dma_copier.h).
  *
  * Every completed copy gives a counting semaphore from the DMA interrupt;
  * wait_copies takes it once per copy it still needs, so the renderer sleeps

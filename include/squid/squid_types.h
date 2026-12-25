@@ -1,5 +1,5 @@
 /** @file
- * squid: common types shared by every module.
+ * SQUID: common types shared by every module.
  *
  * Panel signal names used throughout the library, as in e-paper datasheets:
  *   XCL   source-driver pixel clock: one bus word per rising edge
@@ -21,7 +21,7 @@
 extern "C" {
 #endif
 
-/** Result code returned by every fallible squid function. */
+/** Result code returned by every fallible SQUID function. */
 typedef enum {
     SQUID_OK = 0,
     SQUID_ERR_ARG,       /**< an argument is NULL, out of range or inconsistent */

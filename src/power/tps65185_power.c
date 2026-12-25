@@ -1,5 +1,5 @@
 /*
- * squid: panel power from a TPS65185. See squid_tps65185_power.h.
+ * SQUID: panel power from a TPS65185. See squid_tps65185_power.h.
  *
  * SPDX-License-Identifier: MIT
  */

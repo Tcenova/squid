@@ -1,5 +1,5 @@
 /*
- * squid tests: build small synthetic waveforms in the epdiy table format,
+ * SQUID tests: build small synthetic waveforms in the epdiy table format,
  * so tests can state exactly what each phase does.
  * SPDX-License-Identifier: MIT
  */

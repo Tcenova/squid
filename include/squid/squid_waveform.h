@@ -1,8 +1,8 @@
 /** @file
- * squid: read access to waveform tables.
+ * SQUID: read access to waveform tables.
  *
  * A waveform says, for every frame ("phase") of an update, which way to push a
- * pixel that is going from one gray level to another. squid reads tables in
+ * pixel that is going from one gray level to another. SQUID reads tables in
  * the epdiy data format:
  *
  *   waveform -> modes (DU, GC16, ...) -> temperature ranges -> phase table

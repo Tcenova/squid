@@ -1,5 +1,5 @@
 /** @file
- * squid: a board description, for squid_display_create() (squid_display.h).
+ * SQUID: a board description, for squid_display_create() (squid_display.h).
  *
  * SPDX-License-Identifier: MIT
  */

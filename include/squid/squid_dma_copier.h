@@ -1,5 +1,5 @@
 /** @file
- * squid: a row copier (squid_row_copier_t) on the ESP32-S31's AXI GDMA, for
+ * SQUID: a row copier (squid_row_copier_t) on the ESP32-S31's AXI GDMA, for
  * the engine's banded rendering (squid_engine_config_t.row_copier).
  *
  * It copies bands of the transition buffer (PSRAM) into a ring in internal

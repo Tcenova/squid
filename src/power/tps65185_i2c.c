@@ -1,5 +1,5 @@
 /*
- * squid: TPS65185 on an ESP-IDF I2C device. See squid_tps65185_i2c.h.
+ * SQUID: TPS65185 on an ESP-IDF I2C device. See squid_tps65185_i2c.h.
  *
  * SPDX-License-Identifier: MIT
  */

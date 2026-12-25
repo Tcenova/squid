@@ -1,5 +1,5 @@
 /** @file
- * squid: VCOM estimate from kick-back drift measurements.
+ * SQUID: VCOM estimate from kick-back drift measurements.
  *
  * VCOM differs from panel to panel. A board that does not store its panel's
  * value has to measure it.

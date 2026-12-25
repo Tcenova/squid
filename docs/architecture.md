@@ -1,10 +1,10 @@
-# How squid works
+# How SQUID works
 
-squid drives a raw-parallel e-paper panel (one without its own controller)
+SQUID drives a raw-parallel e-paper panel (one without its own controller)
 from an ESP32-S31. It turns "show this 4-bit image" into a stream of frames
 of drive codes and scans them into the panel at a fixed frame rate.
 
-squid has two goals:
+SQUID has two goals:
 
 - **exact frame timing**, because the waveforms assume it;
 - **little CPU work**, because the CPU should be free for the application
@@ -13,9 +13,9 @@ squid has two goals:
 This page explains the parts and how they work together.
 [Hardware accelerators](hardware.md) explains the peripherals in detail.
 
-squid is not tied to one panel, board or waveform: the panel timing, the
+SQUID is not tied to one panel, board or waveform: the panel timing, the
 board's power control and the waveform tables are all inputs. Where this page
-gives numbers, they are examples from the panel squid was tested with:
+gives numbers, they are examples from the panel SQUID was tested with:
 1216 x 684 pixels, a 20 MHz pixel clock and 85 Hz frames.
 
 ## Background: what a raw-parallel panel needs
@@ -327,10 +327,10 @@ stateDiagram-v2
     Off --> Off: power_on() failed<br/>(the board powers off again)
 ```
 
-squid includes support for the TPS65185, a common e-paper power chip
+SQUID includes support for the TPS65185, a common e-paper power chip
 (`squid_tps65185_power.h`): power-up sequencing, fault checks, VCOM, its
 thermistor input and its VCOM kick-back measurement. The sequence belongs to
-the chip, so squid has it; how the chip is reached belongs to the board, which
+the chip, so SQUID has it; how the chip is reached belongs to the board, which
 gives a few functions for it. The display knows neither: the board's
 `create_power` picks the chip driver, or provides the whole set itself. See
 [Adding a board](adding-a-board.md).
@@ -348,7 +348,7 @@ Some rules every board should follow:
 
 **VCOM** is set per panel at the factory and must be driven close to that
 value, within the tolerance the panel's datasheet gives. When a board cannot
-read it, squid can measure it with the power chip's kick-back measurement:
+read it, SQUID can measure it with the power chip's kick-back measurement:
 `squid_vcom.h` explains the method.
 
 ## Memory
@@ -387,7 +387,7 @@ core runs other tasks or idles.
 
 The figures in `docs/figures/` are made in two steps:
 
-1. `tools/doc_data.c`, built with the library, runs squid's own timing model
+1. `tools/doc_data.c`, built with the library, runs SQUID's own timing model
    and engine on the example panel and tables, and writes
    `docs/figures/figure_data.json`.
 2. `tools/doc_figures.py` draws the SVG files from that data with

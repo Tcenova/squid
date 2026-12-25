@@ -1,4 +1,4 @@
-# The board the examples run on: a component of its own, not part of squid.
+# The board the examples run on: a component of its own, not part of SQUID.
 # SPDX-License-Identifier: MIT
 idf_component_register(SRCS "squid_board_metalio_plus.c"
                        INCLUDE_DIRS "include"

@@ -1,5 +1,5 @@
 /*
- * squid: esp_timer task helper. See timer_task.h.
+ * SQUID: esp_timer task helper. See timer_task.h.
  *
  * SPDX-License-Identifier: MIT
  */

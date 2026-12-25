@@ -1,5 +1,5 @@
 /*
- * squid on-target kernel check and benchmark.
+ * SQUID on-target kernel check and benchmark.
  *
  * 1. Checks that every kernel gives exactly the reference kernel's bytes on
  *    this CPU (random rows, both packings, both hold rules). For the vector
@@ -123,7 +123,7 @@ static void measure(const squid_waveform_phases_t* phases, int change_percent) {
 void run_frame_bench(void); /* frame_bench.c */
 
 void app_main(void) {
-    printf("squid kernel bench, CPU %d MHz, vector kernel: %s\n",
+    printf("SQUID kernel bench, CPU %d MHz, vector kernel: %s\n",
            CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ, squid_vector_kernel_available() ? "yes" : "no");
     squid_metalio_waveforms_init();
     const squid_waveform_phases_t* gc16 =

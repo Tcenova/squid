@@ -1,5 +1,5 @@
 /** @file
- * squid: frame planner. Internal to the library (not a public header).
+ * SQUID: frame planner. Internal to the library (not a public header).
  *
  * A waveform with N phases normally means N rendered frames. Often several
  * consecutive phases drive the transitions actually present in an update the

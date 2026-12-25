@@ -1,5 +1,5 @@
 /*
- * squid: row-level pixel kernels, portable reference versions.
+ * SQUID: row-level pixel kernels, portable reference versions.
  * See kernels.h for the contracts. Keep these simple and obviously
  * correct: they are what faster versions are tested against.
  * SPDX-License-Identifier: MIT

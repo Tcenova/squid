@@ -1,5 +1,5 @@
 /*
- * squid: transition bytes from the target and glass images, for the
+ * SQUID: transition bytes from the target and glass images, for the
  * analysis pass of the engine (engine.c, analyze_rows).
  *
  * Every pixel gets one byte, (target level << 4) | glass level, in pixel

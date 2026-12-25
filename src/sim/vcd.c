@@ -1,5 +1,5 @@
 /*
- * squid: VCD (value change dump) trace of the scan signals, host only.
+ * SQUID: VCD (value change dump) trace of the scan signals, host only.
  *
  * Models the LCD RGB-mode scan. Within each line:
  *   XLE (HSYNC) high for the latch-enable clocks, then the back porch, then the

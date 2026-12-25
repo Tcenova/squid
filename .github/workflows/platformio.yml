@@ -1,4 +1,4 @@
-# Builds squid as a PlatformIO library (library.json). Compile only: nothing
+# Builds SQUID as a PlatformIO library (library.json). Compile only: nothing
 # here runs on a chip.
 name: PlatformIO builds
 

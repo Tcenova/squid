@@ -1,6 +1,6 @@
 /*
  * doc_data: writes the data behind the documentation figures as JSON, from
- * squid's own code, so the figures show what the code does.
+ * SQUID's own code, so the figures show what the code does.
  *
  *   line     where XLE, CKV and the data window sit in one line: from
  *            squid_timing_derive() for the example panel, with the ESP32-S31
