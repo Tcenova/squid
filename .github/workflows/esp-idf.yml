@@ -21,7 +21,7 @@ jobs:
         # 6.1.1 is the oldest version that works: see idf_component.yml.
         idf: [v6.1.1]
         target: [esp32s31]
-        project: [examples/first_light, examples/scan_bringup, benchmarks/kernels]
+        project: [examples/display, examples/first_light, examples/scan_bringup, benchmarks/kernels]
         include:
           - {idf: v6.1.1, target: esp32s3, project: examples/first_light}
           - {idf: v6.1.1, target: esp32s3, project: benchmarks/kernels}

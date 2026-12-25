@@ -37,6 +37,7 @@ calibration.
 | `test/platformio/` | builds squid as a PlatformIO library (compile only) |
 | `examples/host_sim/` | simulates GC16 and DU updates on the 1216 x 684 panel, writes PNGs and a VCD |
 | `examples/common/metalio_plus/` | the board file of the examples below; not part of the library |
+| `examples/display/` | ESP32-S31, Metalio E-Ink4-Plus: the display object: a full image, then partial and fast updates |
 | `examples/first_light/` | ESP32-S31, Metalio E-Ink4-Plus: first panel-powered run: measure VCOM, clear to white, draw an alignment pattern |
 | `examples/scan_bringup/` | ESP32-S31, Metalio E-Ink4-Plus: scan backend checks with the panel power off |
 | `benchmarks/host_render/` | render cost on the host (ratios between versions, not target numbers) |
