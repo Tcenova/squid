@@ -1,4 +1,4 @@
-/* Host stub, see README.md. Implemented in test_tps65185_power.c. */
+/* Host stub, see README.md. Implemented in simulated_time.h. */
 #pragma once
 #include <stdint.h>
 #include "esp_err.h"

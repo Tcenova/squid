@@ -5,6 +5,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "squid/boards/squid_board_metalio_plus.h"
+#include "squid/squid_metalio_waveforms.h"
 
 #include <string.h>
 
@@ -54,7 +55,11 @@ struct squid_metalio_plus {
     uint16_t expander_output_levels;    /* last asked for, when we drive it */
     bool expander_outputs_written;      /* the last write of them reported success */
     squid_tps65185_power_t* power;      /* rails, VCOM and the safety timer */
+    squid_board_ops_t power_ops;        /* of `power` */
+    squid_board_t description;          /* see squid_metalio_plus_describe() */
 };
+
+static squid_err_t get_waveforms(void* context, squid_display_waveforms_t* waveforms_out);
 
 /* ------------------------------------------------------------------------- */
 /* Expander                                                                   */
@@ -248,6 +253,14 @@ squid_err_t squid_metalio_plus_create(const squid_metalio_plus_config_t* config,
     };
     result = squid_tps65185_power_create(&power_config, &board->power);
     if (result != SQUID_OK) goto failed;
+    board->power_ops = squid_tps65185_power_board_ops(board->power);
+    board->description = (squid_board_t){
+        .panel = squid_metalio_plus_panel(),
+        .pins = squid_metalio_plus_scan_pins(),
+        .packing = SQUID_METALIO_PLUS_PACKING,
+        .power = &board->power_ops,
+        .get_waveforms = get_waveforms,
+    };
 
     *board_out = board;
     return SQUID_OK;
@@ -264,6 +277,19 @@ void squid_metalio_plus_destroy(squid_metalio_plus_t* board) {
     if (board->power_chip_device) i2c_master_bus_rm_device(board->power_chip_device);
     if (board->owns_i2c_bus) i2c_del_master_bus(board->config.i2c_bus);
     heap_caps_free(board);
+}
+
+/* squid_board_t.get_waveforms */
+static squid_err_t get_waveforms(void* context, squid_display_waveforms_t* waveforms_out) {
+    (void)context;
+    squid_metalio_waveforms_init();
+    waveforms_out->full = squid_waveform_metalio();
+    waveforms_out->partial = squid_waveform_metalio_fast();
+    return SQUID_OK;
+}
+
+const squid_board_t* squid_metalio_plus_describe(const squid_metalio_plus_t* board) {
+    return &board->description;
 }
 
 squid_board_ops_t squid_metalio_plus_board_ops(squid_metalio_plus_t* board) {

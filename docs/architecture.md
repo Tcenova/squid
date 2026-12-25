@@ -307,9 +307,10 @@ The backend checks the SPV setup and hold times against the panel's limits
 
 ## Power and safety
 
-A board provides four operations (`squid_board_ops_t`): bring the panel's
+Panel power is a set of functions (`squid_board_ops_t`): bring the panel's
 high-voltage rails and VCOM up, take them down, enable the outputs, and check
-for power faults. The application calls them around each update:
+for power faults. The display object (`squid_display.h`) calls them around each
+update, and can hold the rails with VCOM off in between:
 
 ```mermaid
 stateDiagram-v2
@@ -324,9 +325,10 @@ stateDiagram-v2
 
 squid includes support for the TPS65185, a common e-paper power chip
 (`squid_tps65185.h`): power-up sequencing, fault registers, VCOM, its
-thermistor input and its VCOM kick-back measurement. A board file connects
-it to the board's own control lines; [Adding a board](adding-a-board.md)
-explains what a board file contains.
+thermistor input and its VCOM kick-back measurement. The sequence belongs to
+the chip, so squid has it; how the chip is reached belongs to the board, which
+gives a few functions for it. A board with another supply provides the whole set
+itself. See [Adding a board](adding-a-board.md).
 
 Some rules every board should follow:
 
@@ -336,8 +338,8 @@ Some rules every board should follow:
   stays on too long. The included board file does both (its limit is 10 s by
   default).
 - **Check for faults after every update.** A power fault during an update
-  means the panel was driven wrongly, so the application should redraw it
-  with `SQUID_UPDATE_DRIVE_ALL_PIXELS`.
+  means the panel was driven wrongly, so every pixel must be driven again (the
+  display object does this).
 
 **VCOM** is set per panel at the factory and must be driven close to that
 value, within the tolerance the panel's datasheet gives. When a board cannot read it, squid can measure it with

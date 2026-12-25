@@ -32,6 +32,29 @@
 extern "C" {
 #endif
 
+/**
+ * VCOM calibration: estimates the panel's VCOM from kick-back drift (see
+ * squid_vcom.h for the method). For each start level: drive VCOM there and scan
+ * `charge_frames` null frames so the backplane charges to it, read it (the
+ * point's start), float VCOM for `float_frames` null frames and read again
+ * (the drift). A line through the points crosses zero drift at the panel's
+ * VCOM. Null frames drive no pixel, so the image is not redrawn, but a
+ * floating backplane can fade it a little: redraw the screen afterwards.
+ */
+typedef struct {
+    int start_levels_millivolts[SQUID_VCOM_MAX_DRIFT_POINTS]; /**< VCOM levels to start floats from */
+    int level_count;         /**< entries used in start_levels_millivolts (2 or more) */
+    int charge_frames;       /**< driven at the start level before its first reading */
+    int float_frames;        /**< floating between the two readings of a level */
+    int averaging_code;      /**< 0..3: 1, 2, 4 or 8 conversions per reading */
+    int frame_limit;         /**< null frames one reading may take before it fails */
+    int minimum_millivolts;  /**< accepted estimate range: a plausibility check, */
+    int maximum_millivolts;  /**< not a panel spec (the TPS65185 drives 0-5.11 V) */
+    /** Worst crossing_error_millivolts accepted (squid_vcom_estimate_t): how far
+     * a point may be from the line, as an error of the estimate. */
+    int maximum_crossing_error_millivolts;
+} squid_tps65185_vcom_calibration_config_t;
+
 /** How the chip is wired, and what to drive. Zero-initialise, then set the
  * fields without a default. */
 typedef struct {
@@ -52,6 +75,9 @@ typedef struct {
     uint32_t output_disable_us;  /**< from outputs off to the rails dropping; 0: 12 us */
     uint8_t up_sequence_order;   /**< UPSEQ0; 0: 0xE4 */
     uint8_t up_sequence_delays;  /**< UPSEQ1; 0: 0x55 */
+    /** How measure_vcom calibrates (squid_board_ops_t); NULL:
+     * SQUID_TPS65185_VCOM_CALIBRATION_DEFAULTS. Must outlive the object. */
+    const squid_tps65185_vcom_calibration_config_t* vcom_calibration;
 } squid_tps65185_power_config_t;
 
 /** The panel power: the chip, its lines and the safety timer. */
@@ -128,12 +154,6 @@ squid_err_t squid_tps65185_power_set_vcom_enabled(squid_tps65185_power_t* power,
  */
 squid_err_t squid_tps65185_power_set_vcom_millivolts(squid_tps65185_power_t* power, int millivolts);
 
-/**
- * Scans `frame_count` frames of all-hold codes (the null waveform) and
- * returns when they are done. Supplied by the caller, who owns the scan.
- */
-typedef squid_err_t (*squid_null_frame_scanner_t)(void* context, int frame_count);
-
 /** Result of squid_tps65185_power_measure_vcom(). */
 typedef struct {
     int measured_millivolts; /**< the kick-back voltage, as a VCOM magnitude */
@@ -158,29 +178,6 @@ squid_err_t squid_tps65185_power_measure_vcom(squid_tps65185_power_t* power, int
                                         squid_null_frame_scanner_t scan_null_frames,
                                         void* scanner_context,
                                         squid_tps65185_vcom_measurement_t* measurement_out);
-
-/**
- * VCOM calibration: estimates the panel's VCOM from kick-back drift (see
- * squid_vcom.h for the method). For each start level: drive VCOM there and scan
- * `charge_frames` null frames so the backplane charges to it, read it (the
- * point's start), float VCOM for `float_frames` null frames and read again
- * (the drift). A line through the points crosses zero drift at the panel's
- * VCOM. Null frames drive no pixel, so the image is not redrawn, but a
- * floating backplane can fade it a little: redraw the screen afterwards.
- */
-typedef struct {
-    int start_levels_millivolts[SQUID_VCOM_MAX_DRIFT_POINTS]; /**< VCOM levels to start floats from */
-    int level_count;         /**< entries used in start_levels_millivolts (2 or more) */
-    int charge_frames;       /**< driven at the start level before its first reading */
-    int float_frames;        /**< floating between the two readings of a level */
-    int averaging_code;      /**< 0..3: 1, 2, 4 or 8 conversions per reading */
-    int frame_limit;         /**< null frames one reading may take before it fails */
-    int minimum_millivolts;  /**< accepted estimate range: a plausibility check, */
-    int maximum_millivolts;  /**< not a panel spec (the TPS65185 drives 0-5.11 V) */
-    /** Worst crossing_error_millivolts accepted (squid_vcom_estimate_t): how far
-     * a point may be from the line, as an error of the estimate. */
-    int maximum_crossing_error_millivolts;
-} squid_tps65185_vcom_calibration_config_t;
 
 /**
  * Defaults: about 7 s at 85 Hz.

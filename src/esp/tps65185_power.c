@@ -14,6 +14,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "timer_task.h"
 
 static const char* TAG = "squid_power";
 
@@ -239,32 +240,6 @@ static void power_limit_reached(void* context) {
     xSemaphoreGive(power->power_lock);
 }
 
-/* Gives the semaphore in `context`: queued behind any limit callback already
- * due, so when it runs that callback has returned. */
-static void signal_timer_task_flushed(void* context) {
-    xSemaphoreGive((SemaphoreHandle_t)context);
-}
-
-/* Waits until no limit callback is running or about to run. The esp_timer
- * task runs callbacks one at a time, in order. */
-static void flush_timer_task(void) {
-    SemaphoreHandle_t flushed = xSemaphoreCreateBinary();
-    esp_timer_handle_t flush_timer = NULL;
-    esp_timer_create_args_t flush_args = {
-        .callback = signal_timer_task_flushed,
-        .arg = flushed,
-        .name = "squid_flush",
-    };
-    if (flushed && esp_timer_create(&flush_args, &flush_timer) == ESP_OK &&
-        esp_timer_start_once(flush_timer, 0) == ESP_OK) {
-        xSemaphoreTake(flushed, portMAX_DELAY);
-    } else {
-        delay_at_least_ms(POWER_OFF_RETRY_MS); /* no memory: wait out one callback */
-    }
-    if (flush_timer) esp_timer_delete(flush_timer);
-    if (flushed) vSemaphoreDelete(flushed);
-}
-
 /* ------------------------------------------------------------------------- */
 /* Public                                                                     */
 /* ------------------------------------------------------------------------- */
@@ -318,7 +293,7 @@ void squid_tps65185_power_destroy(squid_tps65185_power_t* power) {
         power->destroying = true;
         esp_timer_stop(power->power_limit_timer);
         xSemaphoreGive(power->power_lock);
-        flush_timer_task();
+        squid_flush_timer_task();
         esp_timer_delete(power->power_limit_timer);
     }
     if (power->power_lock) vSemaphoreDelete(power->power_lock);
@@ -399,6 +374,33 @@ static void set_output_enable(void* context, bool enabled) {
     power->config.set_output_enable(power->config.context, enabled);
 }
 
+/* squid_board_ops_t.set_vcom_enabled. */
+static squid_err_t set_vcom_enabled(void* context, bool enabled) {
+    return squid_tps65185_power_set_vcom_enabled(context, enabled);
+}
+
+/* squid_board_ops_t.set_vcom_millivolts. */
+static squid_err_t set_vcom_millivolts(void* context, int millivolts) {
+    return squid_tps65185_power_set_vcom_millivolts(context, millivolts);
+}
+
+/* squid_board_ops_t.measure_vcom. */
+static squid_err_t measure_vcom(void* context, squid_null_frame_scanner_t scan_null_frames,
+                                void* scanner_context, int* millivolts_out) {
+    squid_tps65185_power_t* power = context;
+    squid_tps65185_vcom_calibration_t calibration = {0};
+    squid_err_t result = squid_tps65185_power_calibrate_vcom(power, power->config.vcom_calibration,
+                                                             scan_null_frames, scanner_context, &calibration);
+    ESP_LOGI(TAG, "VCOM calibration: result %d, %d points, estimate %d mV, worst residual %d mV, %lu ms",
+             (int)result, calibration.point_count, calibration.estimate.estimate_millivolts,
+             calibration.estimate.max_residual_millivolts, (unsigned long)(calibration.duration_us / 1000));
+    if (result == SQUID_OK) *millivolts_out = calibration.estimate.estimate_millivolts;
+    return result;
+}
+
+/* squid_board_ops_t.is_powered. */
+static bool is_powered(void* context) { return squid_tps65185_power_is_powered(context); }
+
 squid_board_ops_t squid_tps65185_power_board_ops(squid_tps65185_power_t* power) {
     squid_board_ops_t ops = {
         .context = power,
@@ -406,6 +408,10 @@ squid_board_ops_t squid_tps65185_power_board_ops(squid_tps65185_power_t* power) 
         .power_off = power_off,
         .set_output_enable = set_output_enable,
         .check_power = check_power,
+        .set_vcom_enabled = set_vcom_enabled,
+        .set_vcom_millivolts = set_vcom_millivolts,
+        .measure_vcom = measure_vcom,
+        .is_powered = is_powered,
     };
     return ops;
 }

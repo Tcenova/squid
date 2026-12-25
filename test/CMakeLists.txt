@@ -44,8 +44,20 @@ endforeach()
 add_executable(test_tps65185_power test_tps65185_power.c
                ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185.c
                ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185_power.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/timer_task.c
                ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/board_metalio_plus.c)
 target_include_directories(test_tps65185_power PRIVATE esp_stubs)
-target_link_libraries(test_tps65185_power PRIVATE squid m)
+target_link_libraries(test_tps65185_power PRIVATE squid squid_waveforms m)
 target_compile_options(test_tps65185_power PRIVATE -Wall -Wextra -Wshadow)
 add_test(NAME test_tps65185_power COMMAND test_tps65185_power)
+
+# The display object, with a simulated panel in place of the scan backend.
+add_executable(test_display test_display.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/display.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185_power.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/timer_task.c)
+target_include_directories(test_display PRIVATE esp_stubs)
+target_link_libraries(test_display PRIVATE squid_test_support squid_sim m)
+target_compile_options(test_display PRIVATE -Wall -Wextra -Wshadow)
+add_test(NAME test_display COMMAND test_display)

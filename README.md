@@ -25,7 +25,7 @@ calibration.
 |---|---|
 | `include/squid/` | public headers |
 | `src/core/` | portable core: waveform access, row kernels, frame planner, update engine, timing model, panel presets; its headers (`kernels.h`, `plan.h`) are internal |
-| `src/esp/` | ESP-IDF side: scan backend, power chip, DMA row copier, board files |
+| `src/esp/` | ESP-IDF side: display object, scan backend, power chip, DMA row copier, board files |
 | `src/waveforms/` | access to the vendored waveform tables |
 | `src/sim/` | host-only simulator, PNG and VCD writers |
 | `third_party/epdiy_waveforms/` | epdiy's waveform tables (as shipped in Metalio's firmware), copied verbatim; LGPL-3.0 (used by host tests and tools), see `PROVENANCE.md` |
@@ -77,100 +77,92 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
 
 ## Using squid
 
-A minimal display layer on the Metalio E-Ink4-Plus, condensed from
-`examples/first_light` (error handling left out for brevity). Calls
-that can fail return a `squid_err_t`; check them in real code.
+Describe the board once, create a display, and update it. Calls that can fail
+return a `squid_err_t`; check them in real code.
 
-**Setup, once:**
+**The board** is one constant: the panel, its wiring, its power supply and a few
+functions. This one has a TPS65185 power chip, which squid sequences itself:
 
 ```c
-#include "esp_heap_caps.h"
-#include "squid/boards/squid_board_metalio_plus.h"
-#include "squid/squid_engine.h"
-#include "squid/squid_metalio_waveforms.h"
-#include "squid/squid_scan.h"
+#include "squid/squid_display.h"
 
-static squid_board_ops_t power;
-static squid_scan_t* scan;
-static squid_engine_t* engine;
+/* Board functions; `context` is whatever the description passes. */
+static squid_err_t read_chip(void* context, uint8_t reg, uint8_t* value_out);
+static squid_err_t write_chip(void* context, uint8_t reg, uint8_t value);
+static squid_err_t set_lines(void* context, bool wakeup, bool power_up, bool vcom);
+static squid_err_t read_power_good(void* context, bool* good_out);
+static void set_output_enable(void* context, bool enabled); /* XOE and MODE */
 
-void display_setup(void) {
-    /* Board: switches the power chip off at once and arms a power-on time limit.
-     * VCOM is per panel: measure it (squid_tps65185_power_calibrate_vcom) and store it. */
-    squid_metalio_plus_config_t board_config = {.vcom_millivolts = stored_vcom_millivolts};
-    squid_metalio_plus_t* board;
-    squid_metalio_plus_create(&board_config, &board);
-    power = squid_metalio_plus_board_ops(board);
-
-    /* Scan: LCD_CAM and DMA send the rows, MCPWM makes the gate clock. */
-    const squid_panel_timing_t* panel = squid_metalio_plus_panel();
-    squid_scan_config_t scan_config = {
-        .panel = panel,
-        .pins = squid_metalio_plus_scan_pins(),
-        .rows_may_be_in_external_memory = true,
-    };
-    squid_scan_create(&scan_config, &scan);
-
-    /* Engine, with its large buffers in PSRAM. */
-    size_t pixels = (size_t)panel->width * panel->height;
-    squid_engine_config_t engine_config = {
-        .width = panel->width,
-        .height = panel->height,
-        .packing = SQUID_METALIO_PLUS_PACKING,
-        .use_transition_buffer = true,
-        .frame_buffer_count = 3, /* render ahead while a frame scans */
-        .glass_state_buffer = heap_caps_aligned_alloc(16, pixels / 2, MALLOC_CAP_SPIRAM),
-        .frame_buffer = heap_caps_aligned_alloc(16, 3 * pixels / 4, MALLOC_CAP_SPIRAM),
-        .transition_buffer = heap_caps_aligned_alloc(16, pixels, MALLOC_CAP_SPIRAM),
-    };
-    squid_engine_create(&engine_config, &engine);
-    squid_metalio_waveforms_init();
-
-    /* What the glass shows at boot is unknown. The first update must use
-     * SQUID_UPDATE_DRIVE_ALL_PIXELS so every pixel is driven; the assumed
-     * level only picks which table rows (from black) those drives use. */
-    squid_engine_fill_glass_state(engine, SQUID_LEVEL_BLACK);
+static squid_err_t get_waveforms(void* context, squid_display_waveforms_t* waveforms_out) {
+    waveforms_out->full = my_panel_waveform; /* `partial` and `fast` are optional */
+    return SQUID_OK;
 }
+
+static const squid_tps65185_power_config_t power_chip = {
+    .chip = {.read_register = read_chip, .write_register = write_chip},
+    .set_control_lines = set_lines,
+    .read_power_good = read_power_good,
+    .set_output_enable = set_output_enable,
+    .vcom_millivolts = 1500, /* used until the panel's own is known */
+};
+
+static const squid_board_t board = {
+    .panel = &squid_panel_ED047TC1,
+    .pins = {
+        .data_gpios = {8, 9, 10, 11, 12, 13, 14, 15},
+        .pixel_clock_gpio = 16,
+        .latch_enable_gpio = 17,
+        .start_line_gpio = 4,
+        .gate_start_gpio = 35,
+        .gate_clock_gpio = 40,
+    },
+    .packing = SQUID_PACKING_FIRST_PIXEL_HIGH_BITS,
+    .tps65185 = &power_chip,
+    .get_waveforms = get_waveforms,
+};
 ```
 
-**One update:** images are 4-bit, `width / 2 * height` bytes, 0 = black,
+A board with another power supply sets `.power` to its own `squid_board_ops_t`
+instead of `.tps65185`. `.prepare` and `.read_temperature` are optional.
+
+**The display:** images are 4-bit, `width / 2 * height` bytes, 0 = black,
 15 = white, and must start at a 4-byte aligned address.
 
 ```c
-squid_err_t display_show(const uint8_t* image, int mode, unsigned flags) {
-    squid_err_t result = power.power_on(power.context); /* powers off again if it fails */
-    if (result != SQUID_OK) return result;
-    power.set_output_enable(power.context, true);
+squid_display_t* display;
+squid_display_config_t config = {
+    .board = &board,
+    .vcom_millivolts = stored_vcom, /* 0: the board's default */
+    .power_hold_ms = 30000,         /* rails up, VCOM off, for a quick next update */
+};
+squid_display_create(&config, &display);
 
-    squid_frame_sink_t sink = squid_scan_sink(scan);
-    squid_update_request_t request = {
-        .target_image = image,
-        .waveform = squid_waveform_metalio(),
-        .mode = mode,              /* SQUID_MODE_GC16 (16 greys) or SQUID_MODE_DU (fast, black and white targets only) */
-        .temperature_celsius = 25, /* measure it if the board can: it picks the table */
-        .flags = flags,            /* 0: only changed pixels are driven */
-    };
-    squid_update_stats_t stats = {0};
-    result = squid_engine_update(engine, &request, &sink, &stats);
-    /* A power fault during the update means the panel was driven wrongly. */
-    if (result == SQUID_OK) result = power.check_power(power.context);
-
-    power.set_output_enable(power.context, false);
-    squid_err_t off_result = power.power_off(power.context); /* an error: the rails may still be up */
-    return result == SQUID_OK ? off_result : result;
+if (!stored_vcom) {
+    squid_display_calibrate_vcom(display, &stored_vcom); /* per panel: store it */
 }
+squid_display_update(display, image, SQUID_REFRESH_FULL, NULL);
+squid_display_update(display, next_image, SQUID_REFRESH_PARTIAL, NULL);
+
+squid_display_power_off(display); /* before deep sleep */
 ```
 
-If an update fails, the panel may show neither the old image nor the new one
-(`stats.frames_scanned` says whether anything reached it). Make the next
-update a GC16 with `SQUID_UPDATE_DRIVE_ALL_PIXELS`.
+| Refresh | Drives | Mode |
+|---|---|---|
+| `SQUID_REFRESH_FAST` | changed pixels, to black or white only | DU |
+| `SQUID_REFRESH_PARTIAL` | changed pixels | GC16 |
+| `SQUID_REFRESH_FULL` | every pixel | GC16 |
+| `SQUID_REFRESH_CLEAR` | every pixel to white, then to the image | GC16 twice |
 
-A display layer that updates often can keep the panel powered between updates
-(powering on takes about 85 ms on the tested board), as long as it powers off after a
-short idle time and calls `check_power` before each update. A panel must never
-stay powered without being scanned for long.
+The display powers the panel up and down, checks it for faults, and drives every
+pixel again when it cannot know what the glass shows: on the first update, after
+a failed one, and after a calibration.
 
-**Rules:**
+**The parts underneath** (`squid_engine.h`, `squid_scan.h`, `squid_board.h`) can
+be used directly for partial areas, other waveform modes or banded rendering, as
+`examples/first_light` does. Then powering the panel, checking it, and driving
+every pixel after a failure are up to you.
+
+**Rules for the parts:**
 
 - One update at a time per engine, and one task at a time on a scan backend.
 - `request.area` limits an update to a rectangle (widened horizontally to
@@ -211,7 +203,7 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
   it and returns `SQUID_ERR_TIMING` (`squid_engine_update` then returns
   `SQUID_ERR_SINK`, as for every scan error). The levels the panel pins stop at have
   not been measured, so switch the panel's outputs and power off on any
-  error, as the example above does.
+  error, as the display does.
 
 ## How an update works
 

@@ -10,8 +10,20 @@ board:
 | Panel timing and waveform | `src/core/panels.c`, `third_party/` | per panel |
 | Power, output enable, pins, bus packing | a board file | yes |
 
-The board file in `include/squid/boards/` and `src/esp/board_*.c` is a
-working example of everything below. It is the only board tested so far.
+All of it goes into one constant, a `squid_board_t`
+(`include/squid/squid_display.h`), which `squid_display_create()` takes. It can
+live in your project; squid needs no change for a new board. The README has an
+example.
+
+| `squid_board_t` field | Section below |
+|---|---|
+| `panel` | 1. Panel timing |
+| `pins`, `packing` | 2. Pins, 3. Bus packing |
+| `tps65185` or `power` | 4. Panel power |
+| `get_waveforms`, `read_temperature` | 5. A waveform |
+
+The board file in `include/squid/boards/` and `src/esp/board_*.c` is the board
+squid is tested on.
 
 ## What a board provides
 
@@ -47,9 +59,15 @@ group of four, which features four or more pixels wide (like the alignment
 pattern's borders) do not show. Check it with a one-pixel-wide line at a known
 column, such as column 1.
 
-### 4. Board operations
+### 4. Panel power
 
-A `squid_board_ops_t` (`include/squid/squid_board.h`):
+With a TPS65185 power chip, set `tps65185`: give register access and three
+functions (drive the control lines, read PWR_GOOD, switch the output enables),
+and squid does the sequencing, the safety rules below and VCOM calibration
+(`include/squid/squid_tps65185_power.h`).
+
+With any other supply, set `power` to a `squid_board_ops_t`
+(`include/squid/squid_board.h`) of your own:
 
 | Operation | Must |
 |---|---|
@@ -57,6 +75,9 @@ A `squid_board_ops_t` (`include/squid/squid_board.h`):
 | `power_off` | disable the outputs first, then drop VCOM and the rails. Always safe to call, also when already off. Return an error if the rails may still be up. |
 | `set_output_enable` | drive the source drivers' output enable (XOE) and the gate drivers' MODE. |
 | `check_power` | return `SQUID_ERR_POWER` if the panel is off or the power chip has reported a fault since the last check, powering off in that case. May be NULL if the board cannot tell. |
+| `set_vcom_enabled` | switch VCOM off or on with the rails up. Optional: without it, the rails are not held between updates. |
+| `set_vcom_millivolts`, `measure_vcom` | drive a VCOM, and measure the panel's. Optional: without them, calibration is not supported. |
+| `is_powered` | tell whether the rails may still be up. Optional. |
 
 The safe order of one update is in the header comment of `squid_board.h`.
 
@@ -66,6 +87,10 @@ Waveform tables belong to a panel's film, not to a board: each set of tables
 in `third_party/` is for the panel its `PROVENANCE.md` names. Another panel
 needs its own tables, ideally from the panel or board maker. squid does not
 derive tables.
+
+`get_waveforms` returns the tables for full, partial and fast refreshes (only
+the first is required). `read_temperature` selects the table's temperature range;
+without it, 25 °C is assumed.
 
 A table may give each phase its own row on-time (`phase_times`). squid scans
 every frame alike and refuses such a table (`SQUID_ERR_ARG`).
@@ -91,25 +116,11 @@ board should do the same:
 - **Power off on any error.** That includes a failed power-on: the included
   board file retries a full power cycle up to three times, then stays off.
 
-For a TPS65185 power chip, `include/squid/squid_tps65185_power.h` does all of
-this. A board gives it register access and three functions (drive the control
-lines, read PWR_GOOD, switch the output enables) and gets back the
-`squid_board_ops_t`, with VCOM calibration included. The register access
-(`include/squid/squid_tps65185.h`) goes through two functions, so it works over ESP-IDF I2C
-(`squid_tps65185_on_i2c_device`) or a bus that another driver owns. Its
-fault bits (`SQUID_TPS65185_INTERRUPT_1_FAULTS`, `..._2_FAULTS`) are taken from
-datasheet SLVSAQ8G section 8.3.8. They are cleared when read, so `check_power`
+squid's TPS65185 driver does all of this. Its register access goes through two
+functions, so it works over ESP-IDF I2C (`squid_tps65185_on_i2c_device`) or a bus
+that another driver owns. Reading the fault bits clears them, so `check_power`
 must not run during a VCOM measurement, which waits for a bit in the same
 register.
-
-## Where the files go
-
-- `include/squid/boards/squid_board_<board>.h`: pins, the config struct, the
-  create and destroy functions, and functions returning the board's
-  `squid_board_ops_t`, panel timing and `squid_scan_pins_t`.
-- `src/esp/board_<board>.c`: the implementation.
-- Add the source file to `SQUID_ESP_SOURCES` in `CMakeLists.txt`.
-  `library.json` already builds every file in `src/esp/`.
 
 ## Bring-up order
 

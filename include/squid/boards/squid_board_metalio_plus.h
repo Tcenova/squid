@@ -17,6 +17,7 @@
 
 #include "driver/i2c_master.h"
 #include "squid/squid_board.h"
+#include "squid/squid_display.h"
 #include "squid/squid_scan.h"
 #include "squid/squid_timing.h"
 #include "squid/squid_tps65185_power.h"
@@ -105,6 +106,9 @@ squid_err_t squid_metalio_plus_create(const squid_metalio_plus_config_t* config,
                                   squid_metalio_plus_t** board_out);
 /** Powers off first. */
 void squid_metalio_plus_destroy(squid_metalio_plus_t* board);
+
+/** The board for squid_display_create(). Valid until destroy. */
+const squid_board_t* squid_metalio_plus_describe(const squid_metalio_plus_t* board);
 
 /** The board operations to give a display layer (squid_board.h). Valid until destroy. */
 squid_board_ops_t squid_metalio_plus_board_ops(squid_metalio_plus_t* board);

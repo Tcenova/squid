@@ -1,5 +1,6 @@
 /** @file
- * squid: what a board must provide besides the scan signals.
+ * squid: panel power, as a set of functions. squid_tps65185_power.h implements
+ * them for a TPS65185; a board with another supply provides its own.
  *
  * A board owns the panel power supply (high voltage rails and VCOM) and the
  * output-enable lines (XOE for the source drivers, MODE for the gate
@@ -26,7 +27,13 @@
 extern "C" {
 #endif
 
-/** Panel power and output-enable control, provided by a board. */
+/**
+ * Scans `frame_count` frames of all-hold codes (the null waveform) and
+ * returns when they are done. Supplied by the caller, who owns the scan.
+ */
+typedef squid_err_t (*squid_null_frame_scanner_t)(void* context, int frame_count);
+
+/** Panel power and output-enable control. */
 typedef struct {
     void* context; /**< passed to every function */
 
@@ -50,6 +57,20 @@ typedef struct {
      * cannot tell. It may clear the power chip's latched status bits, so do
      * not call it while a VCOM measurement is running. */
     squid_err_t (*check_power)(void* context);
+
+    /* The rest may be NULL. */
+
+    /** Switches VCOM off or on with the rails up, so they can be held between
+     * updates. Off also disables the outputs. NULL: the rails are not held. */
+    squid_err_t (*set_vcom_enabled)(void* context, bool enabled);
+    /** Sets the VCOM magnitude to drive, in millivolts. */
+    squid_err_t (*set_vcom_millivolts)(void* context, int millivolts);
+    /** Measures the panel's VCOM magnitude without applying it. The panel is
+     * powered with its outputs enabled. */
+    squid_err_t (*measure_vcom)(void* context, squid_null_frame_scanner_t scan_null_frames,
+                                void* scanner_context, int* millivolts_out);
+    /** True while the rails are, or may still be, up. */
+    bool (*is_powered)(void* context);
 } squid_board_ops_t;
 
 #ifdef __cplusplus

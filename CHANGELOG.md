@@ -15,6 +15,8 @@ First release.
 - TPS65185 power chip: power-up and power-down order, fault check, a limit on
   how long the panel stays powered, VCOM off between updates, and VCOM
   calibration.
+- One display object from one constant board description (`squid_display.h`),
+  which handles power, buffers, temperature and recovery after failures.
 - One board file, for the board squid is tested on.
 - PC simulator, unit tests, examples and benchmarks.
 

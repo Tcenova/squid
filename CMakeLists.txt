@@ -37,9 +37,11 @@ set(SQUID_PUBLIC_INCLUDE_DIRS
 # ESP-IDF only: the scan backend (LCD_CAM, GDMA, MCPWM), the TPS65185 power
 # chip, board definitions and the DMA row copier.
 set(SQUID_ESP_SOURCES
+    src/esp/display.c
     src/esp/scan_lcd.c
     src/esp/tps65185.c
     src/esp/tps65185_power.c
+    src/esp/timer_task.c
     src/esp/board_metalio_plus.c
     src/esp/dma_copier.c
 )
