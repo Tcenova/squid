@@ -1,7 +1,7 @@
 # squid host unit tests. Each test_*.c is its own executable and ctest entry.
 # SPDX-License-Identifier: MIT
 
-add_library(squid_test_support STATIC test_waveforms.c)
+add_library(squid_test_support STATIC synthetic_waveforms.c)
 target_link_libraries(squid_test_support PUBLIC squid squid_waveforms)
 
 set(SQUID_TESTS
@@ -32,7 +32,7 @@ add_library(squid_sim_pie_model STATIC ${SQUID_SIM_SOURCES_ABSOLUTE})
 target_link_libraries(squid_sim_pie_model PUBLIC squid_pie_model)
 
 foreach(test_name IN ITEMS test_pixels test_engine)
-    add_executable(${test_name}_pie_model ${test_name}.c test_waveforms.c)
+    add_executable(${test_name}_pie_model ${test_name}.c synthetic_waveforms.c)
     target_link_libraries(${test_name}_pie_model PRIVATE squid_sim_pie_model squid_waveforms)
     target_include_directories(${test_name}_pie_model PRIVATE ${SQUID_INTERNAL_INCLUDE_DIR})
     target_compile_options(${test_name}_pie_model PRIVATE -Wall -Wextra -Wshadow)
@@ -42,9 +42,10 @@ endforeach()
 # The power chip module and the board behind its lines are ESP-IDF code; they
 # are built here against small stubs and driven with simulated chips.
 add_executable(test_tps65185_power test_tps65185_power.c
-               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185.c
-               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/tps65185_power.c
-               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/timer_task.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/power/tps65185.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/power/tps65185_i2c.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/power/tps65185_power.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp32/timer_task.c
                ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/board_metalio_plus.c)
 target_include_directories(test_tps65185_power PRIVATE esp_stubs)
 target_link_libraries(test_tps65185_power PRIVATE squid squid_waveforms m)
@@ -53,8 +54,8 @@ add_test(NAME test_tps65185_power COMMAND test_tps65185_power)
 
 # The display object, with a simulated panel in place of the scan backend.
 add_executable(test_display test_display.c
-               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/display.c
-               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp/timer_task.c)
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/display.c
+               ${CMAKE_CURRENT_SOURCE_DIR}/../src/esp32/timer_task.c)
 target_include_directories(test_display PRIVATE esp_stubs)
 target_link_libraries(test_display PRIVATE squid_test_support squid_sim m)
 target_compile_options(test_display PRIVATE -Wall -Wextra -Wshadow)

@@ -13,7 +13,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
-#include "timer_task.h"
+#include "esp32/timer_task.h"
 
 static const char* TAG = "squid_display";
 

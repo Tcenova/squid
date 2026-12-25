@@ -25,7 +25,9 @@ calibration.
 |---|---|
 | `include/squid/` | public headers |
 | `src/core/` | portable core: waveform access, row kernels, frame planner, update engine, timing model, panel presets; its headers (`kernels.h`, `plan.h`) are internal |
-| `src/esp/` | ESP-IDF side: display object, scan backend, power chip, DMA row copier, board files |
+| `src/display.c` | the display object, on top of the parts below |
+| `src/power/` | power chip drivers (TPS65185) |
+| `src/esp32/` | code for the ESP32's own hardware: scan backend, DMA row copier |
 | `src/waveforms/` | access to the vendored waveform tables |
 | `src/sim/` | host-only simulator, PNG and VCD writers |
 | `third_party/epdiy_waveforms/` | epdiy's waveform tables (as shipped in Metalio's firmware), copied verbatim; LGPL-3.0 (used by host tests and tools), see `PROVENANCE.md` |

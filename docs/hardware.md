@@ -6,7 +6,7 @@ and rewrites DMA list entries. This page explains each peripheral squid uses,
 what it does there, and why. [How squid works](architecture.md) explains the
 update flow around them.
 
-The scan backend (`src/esp/scan_lcd.c`) exists for the **ESP32-S31 only**.
+The scan backend (`src/esp32/scan_lcd.c`) exists for the **ESP32-S31 only**.
 On other targets it compiles to a stub that returns
 `SQUID_ERR_UNSUPPORTED`, and the portable core uses its plain C kernels.
 
@@ -269,7 +269,8 @@ on.
 A panel needs several high voltages: about ±15 V for the source drivers,
 about +22 V and −20 V for the gate drivers, and VCOM, a small negative
 voltage set per panel. The TI TPS65185 is a common power chip for this, and
-squid includes support for it: register access (`squid_tps65185.h`) and the
+squid includes support for it: register access (`squid_tps65185.h`,
+`squid_tps65185_i2c.h`) and the
 sequences, fault checks and VCOM calibration (`squid_tps65185_power.h`). squid reaches the chip
 only through register read and write functions, so a board can put it on any
 I2C bus, behind its own driver. The chip's control lines (WAKEUP, PWRUP,

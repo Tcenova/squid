@@ -6,7 +6,7 @@ board:
 | Part | Where | Board-specific? |
 |---|---|---|
 | Update engine (analysis, plan, render) | `src/core/` | no: it only sees images, a waveform and a frame sink |
-| Scan backend (LCD_CAM, GDMA, MCPWM) | `src/esp/scan_lcd.c` | no: it takes a panel timing and a pin list |
+| Scan backend (LCD_CAM, GDMA, MCPWM) | `src/esp32/scan_lcd.c` | no: it takes a panel timing and a pin list |
 | Panel timing and waveform | `src/core/panels.c`, `third_party/` | per panel |
 | Power, output enable, pins, bus packing | a board file | yes |
 
@@ -131,7 +131,7 @@ board should do the same:
   board file retries a full power cycle up to three times, then stays off.
 
 squid's TPS65185 driver does all of this. Its register access goes through two
-functions, so it works over ESP-IDF I2C (`squid_tps65185_on_i2c_device`) or a bus
+functions, so it works over ESP-IDF I2C (`squid_tps65185_i2c.h`) or a bus
 that another driver owns. Reading the fault bits clears them, so `check_power`
 must not run during a VCOM measurement, which waits for a bit in the same
 register.

@@ -56,7 +56,7 @@ consequences:
 
 ```mermaid
 flowchart LR
-    app["Application<br/>(display layer)"]
+    app["Application<br/>(or display.c)"]
     subgraph core["Portable core (src/core)"]
         engine["Update engine<br/>engine.c"]
         planner["Frame planner<br/>plan.c"]
@@ -64,11 +64,11 @@ flowchart LR
         waveform["Waveform tables<br/>waveform.c + third_party"]
         timing["Timing model<br/>timing.c, panel presets"]
     end
-    subgraph esp["ESP-IDF backend (src/esp)"]
+    subgraph esp32["ESP32 hardware (src/esp32)"]
         scan["Scan backend<br/>scan_lcd.c"]
-        board["Board: power and outputs<br/>board file, tps65185.c"]
         copier["Row copier (optional)<br/>dma_copier.c"]
     end
+    board["Board: power and outputs<br/>board file, src/power"]
     sim["Simulator (host)<br/>src/sim"]
     panel[("Panel")]
 

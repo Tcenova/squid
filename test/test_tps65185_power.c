@@ -1,5 +1,5 @@
 /*
- * squid tests: panel power from a TPS65185 (src/esp/tps65185_power.c), against
+ * squid tests: panel power from a TPS65185 (src/power/tps65185_power.c), against
  * a simulated chip, simulated control lines and simulated time; and the
  * tested board's port expander, which carries those lines.
  * SPDX-License-Identifier: MIT

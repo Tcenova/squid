@@ -6,7 +6,7 @@
 #include "squid/squid_epdiy_waveforms.h"
 #include "squid/squid_metalio_waveforms.h"
 #include "test_framework.h"
-#include "test_waveforms.h"
+#include "synthetic_waveforms.h"
 
 /* Defined, without a header, by the vendored file (src/waveforms/epdiy_tables.c compiles it). */
 extern const EpdWaveformPhases epd_wp_ED047TC2_2_5, epd_wp_ED047TC2_2_6, epd_wp_ED047TC2_2_7, epd_wp_ED047TC2_2_8,

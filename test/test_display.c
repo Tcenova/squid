@@ -1,5 +1,5 @@
 /*
- * squid tests: the display object (src/esp/display.c) with the real engine, a
+ * squid tests: the display object (src/display.c) with the real engine, a
  * simulated panel in place of the scan backend, a recording power supply and
  * simulated time.
  * SPDX-License-Identifier: MIT
@@ -10,7 +10,7 @@
 #include "squid/squid_pixels.h"
 #include "squid/squid_sim.h"
 #include "test_framework.h"
-#include "test_waveforms.h"
+#include "synthetic_waveforms.h"
 
 #include "esp_stubs/simulated_time.h"
 

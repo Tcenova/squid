@@ -14,15 +14,17 @@
  * register side; squid_tps65185_power.h sequences the lines through the board.
  *
  * Registers are reached through an squid_tps65185_t: two functions that read
- * and write one register. squid_tps65185_on_i2c_device() makes one for an
- * ESP-IDF I2C device; an application that owns the I2C bus through another
+ * and write one register. squid_tps65185_i2c.h makes one for an ESP-IDF I2C
+ * device; an application that owns the I2C bus through another
  * driver (Arduino Wire, with its own lock) passes its own functions instead.
  *
  * SPDX-License-Identifier: MIT
  */
 #pragma once
 
-#include "driver/i2c_master.h"
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "squid_types.h"
 
 #ifdef __cplusplus
@@ -105,9 +107,6 @@ typedef struct {
 
 /** VCOM range of the 9-bit register, in millivolts (magnitude; VCOM is negative). */
 #define SQUID_TPS65185_VCOM_MAX_MILLIVOLTS 5110
-
-/** Access through an ESP-IDF I2C device at SQUID_TPS65185_I2C_ADDRESS. */
-squid_tps65185_t squid_tps65185_on_i2c_device(i2c_master_dev_handle_t device);
 
 /** Reads one register through `chip`. */
 squid_err_t squid_tps65185_read_register(const squid_tps65185_t* chip, uint8_t register_address,

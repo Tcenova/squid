@@ -12,7 +12,7 @@
 #include "squid/squid_sim.h"
 #include "squid/squid_metalio_waveforms.h"
 #include "test_framework.h"
-#include "test_waveforms.h"
+#include "synthetic_waveforms.h"
 
 #define PANEL_WIDTH 64
 #define PANEL_HEIGHT 24

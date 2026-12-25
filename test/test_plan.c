@@ -5,7 +5,7 @@
 #include "plan.h"
 #include "squid/squid_metalio_waveforms.h"
 #include "test_framework.h"
-#include "test_waveforms.h"
+#include "synthetic_waveforms.h"
 
 /* Phases, by letter: H = idle (all hold), B = all black, W = all white. */
 static const squid_waveform_phases_t* build_pattern(test_waveform_t* synthetic, const char* pattern) {

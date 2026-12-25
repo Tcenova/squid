@@ -1,8 +1,8 @@
 /*
- * squid tests: synthetic waveform builder (see test_waveforms.h).
+ * squid tests: synthetic waveform builder (see synthetic_waveforms.h).
  * SPDX-License-Identifier: MIT
  */
-#include "test_waveforms.h"
+#include "synthetic_waveforms.h"
 
 #include <string.h>
 

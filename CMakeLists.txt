@@ -2,7 +2,8 @@
 #
 # Two ways to build:
 #   - ESP-IDF component: when ESP_PLATFORM is defined (idf.py / PlatformIO).
-#     Builds the portable core plus src/esp (scan backend, boards).
+#     Builds the portable core plus the display object, the scan backend and
+#     the power chip driver.
 #   - Host build (Linux / macOS): the portable core, the simulator, unit tests
 #     and the host_sim example.
 #       cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
@@ -34,21 +35,22 @@ set(SQUID_PUBLIC_INCLUDE_DIRS
     third_party/epdiy_types/include  # the waveform data types, at the path the vendored files use
 )
 
-# ESP-IDF only: the scan backend (LCD_CAM, GDMA, MCPWM), the TPS65185 power
-# chip, board definitions and the DMA row copier.
-set(SQUID_ESP_SOURCES
-    src/esp/display.c
-    src/esp/scan_lcd.c
-    src/esp/tps65185.c
-    src/esp/tps65185_power.c
-    src/esp/timer_task.c
+# ESP-IDF only: the display object, the power chip drivers, and the code for the
+# ESP32's own hardware (scan backend, DMA row copier).
+set(SQUID_DEVICE_SOURCES
+    src/display.c
+    src/power/tps65185.c
+    src/power/tps65185_i2c.c
+    src/power/tps65185_power.c
+    src/esp32/scan_lcd.c
+    src/esp32/dma_copier.c
+    src/esp32/timer_task.c
     src/esp/board_metalio_plus.c
-    src/esp/dma_copier.c
 )
 
 if(ESP_PLATFORM)
     idf_component_register(
-        SRCS ${SQUID_CORE_SOURCES} ${SQUID_WAVEFORM_SOURCES} ${SQUID_ESP_SOURCES}
+        SRCS ${SQUID_CORE_SOURCES} ${SQUID_WAVEFORM_SOURCES} ${SQUID_DEVICE_SOURCES}
         INCLUDE_DIRS ${SQUID_PUBLIC_INCLUDE_DIRS}
         # Public headers include driver/i2c_master.h (board, power chip).
         REQUIRES esp_driver_i2c

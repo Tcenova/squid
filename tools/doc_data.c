@@ -28,7 +28,7 @@
 #include "squid/squid_metalio_waveforms.h"
 
 /* ------------------------------------------------------------------------- */
-/* Constants copied from src/esp/scan_lcd.c (ESP-only code): keep in step.     */
+/* Constants copied from src/esp32/scan_lcd.c (ESP-only code): keep in step.   */
 /* ------------------------------------------------------------------------- */
 
 #define PERIPHERAL_CLOCK_HZ 160000000u   /* ESP32-S31 LCD_CAM clock */

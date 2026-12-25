@@ -12,7 +12,7 @@
 #include "driver/gpio.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
-#include "squid/squid_tps65185.h"
+#include "squid/squid_tps65185_i2c.h"
 
 static const char* TAG = "squid_metalio";
 
