@@ -39,6 +39,9 @@
 /* Frame buffers the engine rotates through while the scan streams frames. */
 #define FIRST_LIGHT_FRAME_BUFFERS 3
 
+/* Longest time the panel may stay powered: a VCOM calibration takes the most. */
+#define POWER_ON_LIMIT_MS 30000
+
 #include "driver/gpio.h"
 #include "driver/temperature_sensor.h"
 #include "esp_adc/adc_oneshot.h"
@@ -53,10 +56,11 @@
 #include "squid/squid_pixels.h"
 #include "squid/squid_scan.h"
 #include "squid/squid_metalio_waveforms.h"
+#include "squid/squid_tps65185_power.h"
 
 static const squid_panel_timing_t* panel;
-static squid_metalio_plus_t* board;
 static squid_power_ops_t power;
+static squid_tps65185_power_t* power_chip; /* behind `power`: status, probe, calibration */
 
 static void power_off_now(void) {
     power.power_off(power.context);
@@ -83,7 +87,7 @@ static void take_status_snapshot(const char* label, int frames_so_far) {
     status_snapshot_t* snapshot = &status_snapshots[status_snapshot_count++];
     snapshot->label = label;
     snapshot->frames_so_far = frames_so_far;
-    snapshot->read_result = squid_tps65185_power_read_status(squid_metalio_plus_power(board), &snapshot->status);
+    snapshot->read_result = squid_tps65185_power_read_status(power_chip, &snapshot->status);
     snapshot->output_enable_level = gpio_get_level(SQUID_METALIO_PLUS_GPIO_OUTPUT_ENABLE);
     snapshot->mode_level = gpio_get_level(SQUID_METALIO_PLUS_GPIO_MODE);
 }
@@ -240,7 +244,7 @@ static void print_temperatures(void) {
     /* The TPS65185 TS input (wakes the chip into standby; no rails). */
     uint8_t revision = 0;
     int thermistor_celsius = -100;
-    squid_err_t probe_result = squid_tps65185_power_probe(squid_metalio_plus_power(board), &revision, &thermistor_celsius);
+    squid_err_t probe_result = squid_tps65185_power_probe(power_chip, &revision, &thermistor_celsius);
     printf("temperature: TPS65185 (revision 0x%02X) thermistor input: result %d, %d C\n", revision,
            probe_result, thermistor_celsius);
 }
@@ -277,7 +281,7 @@ static squid_err_t run_vcom_calibration(squid_scan_t* scan) {
     null_frame_scanner_t scanner = {.scan = scan, .hold_rows = hold_rows};
 
     squid_tps65185_vcom_calibration_t calibration;
-    squid_err_t result = squid_tps65185_power_calibrate_vcom(squid_metalio_plus_power(board), NULL, scan_null_frames, &scanner, &calibration);
+    squid_err_t result = squid_tps65185_power_calibrate_vcom(power_chip, NULL, scan_null_frames, &scanner, &calibration);
     take_status_snapshot("after VCOM calibration", 0);
     power_off_now();
     for (int index = 0; index < calibration.point_count; index++) {
@@ -290,7 +294,7 @@ static squid_err_t run_vcom_calibration(squid_scan_t* scan) {
     heap_caps_free(hold_rows);
     heap_caps_free(hold_row);
     if (result == SQUID_OK) {
-        result = squid_tps65185_power_set_vcom_millivolts(squid_metalio_plus_power(board), calibration.estimate.estimate_millivolts);
+        result = squid_tps65185_power_set_vcom_millivolts(power_chip, calibration.estimate.estimate_millivolts);
     }
     return result;
 }
@@ -397,19 +401,24 @@ static squid_err_t run_update(squid_engine_t* engine, squid_scan_t* scan, const 
 
 void app_main(void) {
     /* 0 selects the board default, which is only driven until the measurement. */
-    squid_metalio_plus_config_t board_config = {.vcom_millivolts = FIRST_LIGHT_VCOM_MILLIVOLTS};
-    if (squid_metalio_plus_create(&board_config, &board) != SQUID_OK) {
-        printf("board creation failed\n");
+    const squid_board_t* board = &squid_board_metalio_plus;
+    const squid_power_options_t power_options = {
+        .vcom_millivolts = FIRST_LIGHT_VCOM_MILLIVOLTS,
+        .power_on_limit_ms = POWER_ON_LIMIT_MS,
+    };
+    if (board->prepare(board->context) != SQUID_OK ||
+        board->create_power(board->context, &power_options, &power) != SQUID_OK) {
+        printf("board setup failed\n");
         return;
     }
-    power = squid_metalio_plus_power_ops(board);
+    power_chip = power.context;
     print_temperatures();
     probe_analog_temperature_pin();
 
-    panel = squid_metalio_plus_panel();
+    panel = board->panel;
     squid_scan_config_t scan_config = {
         .panel = panel,
-        .pins = squid_metalio_plus_scan_pins(),
+        .pins = board->pins,
         .rows_may_be_in_external_memory = true,
     };
     squid_scan_t* scan = NULL;
@@ -424,7 +433,7 @@ void app_main(void) {
     squid_engine_config_t engine_config = {
         .width = panel->width,
         .height = panel->height,
-        .packing = SQUID_METALIO_PLUS_PACKING,
+        .packing = board->packing,
         .use_transition_buffer = true,
         .glass_state_buffer = heap_caps_aligned_alloc(16, image_bytes, MALLOC_CAP_SPIRAM),
         /* Three frames in PSRAM, so the next frames render while one scans
@@ -494,7 +503,7 @@ void app_main(void) {
     }
     printf("power off (powered %.1f ms in total); panel powered now: %s\n",
            (esp_timer_get_time() - power_start) / 1000.0,
-           squid_tps65185_power_is_powered(squid_metalio_plus_power(board)) ? "YES" : "no");
+           squid_tps65185_power_is_powered(power_chip) ? "YES" : "no");
     take_status_snapshot("after power off", 0);
     print_status_snapshots();
     printf("first light done: %s\n", result == SQUID_OK ? "ok" : "FAILED");

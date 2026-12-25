@@ -382,6 +382,36 @@ static void test_power_off_that_fails_is_retried(void) {
     squid_tps65185_power_destroy(power);
 }
 
+/* A power-on that gets through ends the retrying of an earlier power-off. */
+static void test_power_on_after_a_failed_power_off(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_power_ops_t ops = squid_tps65185_power_ops(power);
+    ops.power_on(ops.context);
+    fake.lines_fail = fake.registers_fail = true;
+    CHECK(ops.power_off(ops.context) != SQUID_OK);
+    fake.lines_fail = fake.registers_fail = false;
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+    CHECK_EQUAL_INT(SQUID_OK, ops.set_vcom_enabled(ops.context, false));
+    CHECK(fake.rails_up && !fake.vcom_control);
+    advance_time_us(1000000);
+    CHECK(fake.rails_up);
+    squid_tps65185_power_destroy(power);
+}
+
+/* A VCOM that could not be written is not driven later either. */
+static void test_vcom_write_failure_keeps_the_old_vcom(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_power_ops_t ops = squid_tps65185_power_ops(power);
+    ops.power_on(ops.context);
+    fake.registers_fail = true;
+    CHECK_EQUAL_INT(SQUID_ERR_IO, ops.set_vcom_millivolts(ops.context, 2000));
+    fake.registers_fail = false;
+    ops.power_off(ops.context);
+    ops.power_on(ops.context);
+    CHECK_EQUAL_INT(1200, vcom_register_millivolts());
+    squid_tps65185_power_destroy(power);
+}
+
 static void test_calibration_finds_the_panel_vcom(void) {
     squid_tps65185_power_t* power = create_power();
     squid_power_ops_t ops = squid_tps65185_power_ops(power);
@@ -405,9 +435,7 @@ static void test_calibration_finds_the_panel_vcom(void) {
 static void test_display_operations(void) {
     squid_tps65185_power_t* power = create_power();
     squid_power_ops_t ops = squid_tps65185_power_ops(power);
-    CHECK(!ops.is_powered(ops.context));
     ops.power_on(ops.context);
-    CHECK(ops.is_powered(ops.context));
     int millivolts = 0;
     CHECK_EQUAL_INT(SQUID_OK, ops.measure_vcom(ops.context, fake_scan_null_frames, NULL, &millivolts));
     CHECK(abs(millivolts - (int)PANEL_VCOM_MILLIVOLTS) <= 50);
@@ -418,7 +446,6 @@ static void test_display_operations(void) {
     squid_tps65185_power_destroy(power);
 }
 
-/* One misread point must not become a VCOM: the calibration says so instead. */
 /* The way a display creates the supply. */
 static void test_create_with_display_options(void) {
     squid_tps65185_power_destroy(create_power()); /* resets the simulated chip */
@@ -436,40 +463,52 @@ static void test_create_with_display_options(void) {
     ops.destroy(ops.context);
     CHECK(!fake.rails_up && stub_timers == NULL);
 
-    /* The board's own values: VCOM when none is given, and its time limit. */
+    /* The board's VCOM when none is given, and the longer of the two limits. */
     options.vcom_millivolts = 0;
-    config.power_on_limit_ms = 5000;
-    CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_create_ops(&config, &options, &ops));
-    ops.power_on(ops.context);
-    CHECK_EQUAL_INT(1200, vcom_register_millivolts());
-    advance_time_us(6000 * 1000LL);
-    CHECK(!fake.rails_up);
-    ops.destroy(ops.context);
+    const uint32_t board_limits_ms[] = {5000, 80000};
+    for (int index = 0; index < 2; index++) {
+        config.power_on_limit_ms = board_limits_ms[index];
+        int longer_ms = index == 0 ? 60000 : 80000;
+        CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_create_ops(&config, &options, &ops));
+        ops.power_on(ops.context);
+        CHECK_EQUAL_INT(1200, vcom_register_millivolts());
+        advance_time_us((longer_ms - 1000) * 1000LL);
+        CHECK(fake.rails_up);
+        advance_time_us(2000 * 1000LL);
+        CHECK(!fake.rails_up);
+        ops.destroy(ops.context);
+    }
 
     options.vcom_millivolts = SQUID_TPS65185_VCOM_MAX_MILLIVOLTS + 1;
     CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_tps65185_create_ops(&config, &options, &ops));
     CHECK(stub_timers == NULL);
 }
 
-/* The included board lends its supply to a display. */
-static void test_board_creates_power_for_a_display(void) {
-    squid_tps65185_power_destroy(create_power());
-    squid_metalio_plus_config_t config = {.vcom_millivolts = 1500};
-    squid_metalio_plus_t* board = NULL;
-    CHECK_EQUAL_INT(SQUID_OK, squid_metalio_plus_create(&config, &board));
-    const squid_board_t* description = squid_metalio_plus_describe(board);
-    const squid_power_options_t options = {.vcom_millivolts = 1900, .power_on_limit_ms = 60000};
+/* The examples' board, ready for its power functions to be used. */
+static squid_power_ops_t create_example_board_power(int vcom_millivolts) {
+    const squid_board_t* board = &squid_board_metalio_plus;
+    const squid_power_options_t options = {.vcom_millivolts = vcom_millivolts, .power_on_limit_ms = 60000};
     squid_power_ops_t ops = {0};
-    CHECK_EQUAL_INT(SQUID_OK, description->create_power(description->context, &options, &ops));
-    CHECK(ops.destroy == NULL);
-    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
-    CHECK_EQUAL_INT(1900, vcom_register_millivolts());
-    advance_time_us(30000 * 1000LL); /* past the board's default limit */
-    CHECK(fake.rails_up);
-    squid_metalio_plus_destroy(board);
-    CHECK(!fake.rails_up && stub_timers == NULL);
+    CHECK_EQUAL_INT(SQUID_OK, board->prepare(board->context));
+    CHECK_EQUAL_INT(SQUID_OK, board->create_power(board->context, &options, &ops));
+    return ops;
 }
 
+static void test_example_board_creates_its_power(void) {
+    squid_tps65185_power_destroy(create_power());
+    squid_power_ops_t ops = create_example_board_power(1900);
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+    CHECK_EQUAL_INT(1900, vcom_register_millivolts());
+    ops.destroy(ops.context);
+    CHECK(!fake.rails_up && stub_timers == NULL);
+
+    ops = create_example_board_power(0); /* a second time, on the same I2C bus */
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+    CHECK_EQUAL_INT(SQUID_METALIO_PLUS_DEFAULT_VCOM_MILLIVOLTS, vcom_register_millivolts());
+    ops.destroy(ops.context);
+}
+
+/* One misread point must not become a VCOM: the calibration says so instead. */
 static void test_calibration_rejects_a_misread_point(void) {
     squid_tps65185_power_t* power = create_power();
     squid_power_ops_t ops = squid_tps65185_power_ops(power);
@@ -513,10 +552,7 @@ static void test_calibration_without_charge_frames(void) {
 static void test_expander_is_written_again_after_a_failure(void) {
     memset(&fake, 0, sizeof(fake));
     memset(&fake_expander, 0, sizeof(fake_expander));
-    squid_metalio_plus_config_t config = {.vcom_millivolts = 1200};
-    squid_metalio_plus_t* board = NULL;
-    CHECK_EQUAL_INT(SQUID_OK, squid_metalio_plus_create(&config, &board));
-    squid_power_ops_t ops = squid_metalio_plus_power_ops(board);
+    squid_power_ops_t ops = create_example_board_power(1200);
     CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
     CHECK(fake.rails_up);
     CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
@@ -527,7 +563,7 @@ static void test_expander_is_written_again_after_a_failure(void) {
     CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
     CHECK_EQUAL_INT(2, fake_expander.output_writes); /* standby, sleep */
     fake_expander.output_writes = 0;
-    squid_tps65185_power_set_vcom_millivolts(squid_metalio_plus_power(board), 1200);
+    squid_tps65185_power_set_vcom_millivolts(ops.context, 1200);
     CHECK_EQUAL_INT(0, fake_expander.output_writes);
 
     /* The writes of a power-on are WAKEUP, then PWRUP with VCOM_CTRL, tried
@@ -540,7 +576,7 @@ static void test_expander_is_written_again_after_a_failure(void) {
     CHECK_EQUAL_INT(0, fake.slept_while_powering);
     CHECK_EQUAL_INT(SQUID_OK, ops.power_off(ops.context));
     CHECK(!fake.rails_up && !fake.wakeup);
-    squid_metalio_plus_destroy(board);
+    ops.destroy(ops.context);
     CHECK(stub_timers == NULL);
 }
 
@@ -556,10 +592,12 @@ int main(void) {
     RUN_TEST(test_fault_powers_off);
     RUN_TEST(test_power_off_falls_back_to_the_standby_bit);
     RUN_TEST(test_power_off_that_fails_is_retried);
+    RUN_TEST(test_power_on_after_a_failed_power_off);
+    RUN_TEST(test_vcom_write_failure_keeps_the_old_vcom);
     RUN_TEST(test_calibration_finds_the_panel_vcom);
     RUN_TEST(test_display_operations);
     RUN_TEST(test_create_with_display_options);
-    RUN_TEST(test_board_creates_power_for_a_display);
+    RUN_TEST(test_example_board_creates_its_power);
     RUN_TEST(test_calibration_rejects_a_misread_point);
     RUN_TEST(test_calibration_without_charge_frames);
     RUN_TEST(test_expander_is_written_again_after_a_failure);

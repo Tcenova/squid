@@ -91,8 +91,9 @@ flowchart LR
 - The **scan backend** knows nothing about images. It receives a table with
   one pointer per panel row and scans that frame a given number of times.
 - The **board** owns panel power and the output-enable lines. The scan
-  backend never touches them. The application switches power on before an
-  update and off after it (see `squid_power.h`).
+  backend never touches them. The display object switches power on before an
+  update and off after it, or the application does when it uses the parts
+  directly (see `squid_power.h`).
 
 ## One update
 
@@ -318,32 +319,37 @@ stateDiagram-v2
     Off --> RailsUp: power_on()<br/>rails and VCOM up, outputs still disabled
     RailsUp --> Driving: set_output_enable(true)
     Driving --> RailsUp: set_output_enable(false)
+    RailsUp --> Held: set_vcom_enabled(false)<br/>rails up, VCOM and outputs off
+    Held --> RailsUp: set_vcom_enabled(true)
+    Held --> Off: power_off()
     RailsUp --> Off: power_off()
     Driving --> Off: power_off() disables the outputs first,<br/>or check_power() finds a fault
     Off --> Off: power_on() failed<br/>(the board powers off again)
 ```
 
 squid includes support for the TPS65185, a common e-paper power chip
-(`squid_tps65185.h`): power-up sequencing, fault registers, VCOM, its
+(`squid_tps65185_power.h`): power-up sequencing, fault checks, VCOM, its
 thermistor input and its VCOM kick-back measurement. The sequence belongs to
 the chip, so squid has it; how the chip is reached belongs to the board, which
 gives a few functions for it. The display knows neither: the board's
-`create_power` picks the chip driver, or provides the whole set itself. See [Adding a board](adding-a-board.md).
+`create_power` picks the chip driver, or provides the whole set itself. See
+[Adding a board](adding-a-board.md).
 
 Some rules every board should follow:
 
 - **A panel must not sit powered without being scanned**: that leaves a DC
   voltage on the ink. A board should switch the power off when it is
   created, in case a crash left it on, and switch it off by itself if it
-  stays on too long. The included board file does both (its limit is 10 s by
-  default).
+  stays on too long. The TPS65185 driver does both. Its limit is 10 s by
+  default; a display sets it to its hold time plus 30 s.
 - **Check for faults after every update.** A power fault during an update
   means the panel was driven wrongly, so every pixel must be driven again (the
   display object does this).
 
 **VCOM** is set per panel at the factory and must be driven close to that
-value, within the tolerance the panel's datasheet gives. When a board cannot read it, squid can measure it with
-the power chip's kick-back measurement: `squid_vcom.h` explains the method.
+value, within the tolerance the panel's datasheet gives. When a board cannot
+read it, squid can measure it with the power chip's kick-back measurement:
+`squid_vcom.h` explains the method.
 
 ## Memory
 
@@ -353,6 +359,7 @@ the power chip's kick-back measurement: `squid_vcom.h` explains the method.
 | Frame buffers | count x width x height / 4 | 624 KB for 3 | PSRAM, may be caller-provided |
 | Transition buffer (optional) | width x height | 832 KB | PSRAM, may be caller-provided |
 | DMA lists, zero rows, row table, per-row analysis | grows with the row count | about 72 KB | internal RAM |
+| Tables of `squid_metalio_waveforms.h`, if used | fixed | about 9 KB | internal RAM |
 
 The DMA reads frame rows directly from PSRAM. Before a frame is queued, the
 backend writes its rows back from the CPU cache (`esp_cache_msync`).
@@ -360,7 +367,7 @@ backend writes its rows back from the CPU cache (`esp_cache_msync`).
 ## Where the time goes
 
 An example: a page turn in an e-reader application on the test panel, from
-its driver's log. 441 ms in all, for 32 scanned frames (32 x 11.76 ms =
+its driver's log (December 2026, before VCOM was switched off during the hold). 441 ms in all, for 32 scanned frames (32 x 11.76 ms =
 376 ms) of which 15 were rendered. The steps below, as logged, cover 438 ms
 of it.
 

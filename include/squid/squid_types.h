@@ -28,7 +28,8 @@ typedef enum {
     SQUID_ERR_NO_MEM,    /**< a memory allocation failed */
     SQUID_ERR_NOT_FOUND, /**< the waveform has no table for the requested mode, or the
                               table cannot reach a requested gray level */
-    SQUID_ERR_TIMING,    /**< the derived timing violates a panel limit */
+    SQUID_ERR_TIMING,    /**< the derived timing violates a panel limit, or the hardware did not
+                              finish in time (a scan, a power-up, a VCOM reading) */
     SQUID_ERR_SINK,      /**< the frame sink (hardware scan or simulator) reported a failure */
     SQUID_ERR_IO,        /**< a file could not be written, or a bus transfer failed */
     SQUID_ERR_STATE,     /**< not allowed now (for example: the panel is not powered) */

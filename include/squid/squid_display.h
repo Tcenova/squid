@@ -40,7 +40,8 @@ typedef struct {
     /** The panel's VCOM magnitude; 0: the board's default. */
     int vcom_millivolts;
     /** How long the rails stay up after an update, with VCOM off, so the next
-     * one starts sooner. 0: off after each update. */
+     * one starts sooner. 0: off after each update, as without
+     * squid_power_ops_t.set_vcom_enabled. */
     uint32_t power_hold_ms;
     int frame_buffer_count; /**< frames rendered ahead (squid_engine_config_t); 0: 3 */
 } squid_display_config_t;
@@ -56,7 +57,8 @@ typedef enum {
 /** What one update did. */
 typedef struct {
     squid_refresh_t refresh;     /**< as done: may be more than was asked for */
-    squid_update_stats_t update; /**< the engine's figures, for both passes of a CLEAR */
+    squid_update_stats_t update; /**< the engine's, of the last pass. For a CLEAR, frames_scanned,
+                                  * frames_rendered and render_max_us cover both. */
     uint32_t power_on_us;        /**< part of duration_us spent powering up */
     uint32_t duration_us;        /**< the whole call */
     uint32_t filler_frames;      /**< see squid_scan_stats_t.late_frames */
@@ -70,10 +72,11 @@ typedef struct squid_display squid_display_t;
  * Prepares the board and creates everything the display needs. Image-sized
  * buffers go to PSRAM. The panel stays unpowered, and the first update is a
  * SQUID_REFRESH_CLEAR unless squid_display_set_glass() says what it shows.
+ * After an error, a panel left powered by a crash may still be on: try again.
  */
 squid_err_t squid_display_create(const squid_display_config_t* config, squid_display_t** display_out);
 
-/** Powers off and frees everything. NULL is allowed. */
+/** Powers off and frees everything. NULL is allowed. Not from a timer callback. */
 void squid_display_destroy(squid_display_t* display);
 
 /**
@@ -83,7 +86,9 @@ void squid_display_destroy(squid_display_t* display);
  *
  * When the glass state is unknown, FAST and PARTIAL become FULL or CLEAR.
  * After an error the glass state is unknown. FAST returns SQUID_ERR_NOT_FOUND
- * when a changed pixel's target is a gray level. `stats_out` may be NULL.
+ * when a changed pixel's target is a gray level. A panel that cannot be powered
+ * up returns SQUID_ERR_POWER, _TIMING or _IO, a scan that failed
+ * SQUID_ERR_SINK. `stats_out` may be NULL.
  */
 squid_err_t squid_display_update(squid_display_t* display, const uint8_t* image, squid_refresh_t refresh,
                                  squid_display_stats_t* stats_out);
@@ -93,9 +98,10 @@ squid_err_t squid_display_update(squid_display_t* display, const uint8_t* image,
 squid_err_t squid_display_set_glass(squid_display_t* display, const uint8_t* image);
 
 /**
- * Ends the hold and powers the panel off. Call it before deep sleep: it waits
- * up to 1 s for a power-off that has to be retried, and returns
- * SQUID_ERR_POWER if the rails may still be up.
+ * Ends the hold and powers the panel off, trying for up to 1 s. Returns
+ * SQUID_ERR_POWER if the rails may still be up. Call it before deep sleep, a
+ * light sleep the application starts itself, or a restart: no timer can switch
+ * the panel off then.
  */
 squid_err_t squid_display_power_off(squid_display_t* display);
 

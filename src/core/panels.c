@@ -15,7 +15,7 @@
  * Result: 340-clock (17 µs) lines, CKV 15.9 µs high / 1.1 µs low, ~85 Hz.
  */
 const squid_panel_timing_t squid_panel_ED047TC2_1216 = {
-    .name = "ED047TC2_1216 (Metalio E-Ink4-Plus)",
+    .name = "ED047TC2_1216",
     .width = 1216,
     .height = 684,
     .bus_width_bits = 8,

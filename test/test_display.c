@@ -59,7 +59,8 @@ const squid_scan_timing_t* squid_scan_get_timing(const squid_scan_t* scan) {
 /* ---- power supply: records its calls, one letter each ---- */
 
 static char calls[64];
-static bool power_up_fails, vcom_fails, power_faulty, rails_stuck;
+static bool power_up_fails, vcom_fails, power_faulty, power_faults_while_measuring;
+static int power_off_failures; /* the next so many fail */
 static bool rails_up;
 static int driven_vcom_millivolts;
 static int measured_vcom_millivolts; /* 0: the measurement fails */
@@ -84,7 +85,10 @@ static squid_err_t fake_power_on(void* context) {
 static squid_err_t fake_power_off(void* context) {
     (void)context;
     record('-');
-    if (rails_stuck) return SQUID_ERR_IO;
+    if (power_off_failures > 0) {
+        power_off_failures--;
+        return SQUID_ERR_IO;
+    }
     rails_up = false;
     return SQUID_OK;
 }
@@ -114,11 +118,8 @@ static squid_err_t fake_measure_vcom(void* context, squid_null_frame_scanner_t s
     squid_err_t result = scan_null_frames(scanner_context, 5);
     if (result != SQUID_OK || !measured_vcom_millivolts) return SQUID_ERR_MEASUREMENT;
     *millivolts_out = measured_vcom_millivolts;
+    power_faulty = power_faults_while_measuring;
     return SQUID_OK;
-}
-static bool fake_is_powered(void* context) {
-    (void)context;
-    return rails_up;
 }
 static int supplies_open;
 static void fake_destroy_power(void* context) {
@@ -160,7 +161,6 @@ static const squid_power_ops_t full_power = {
     .set_vcom_enabled = fake_vcom_enabled,
     .set_vcom_millivolts = fake_set_vcom,
     .measure_vcom = fake_measure_vcom,
-    .is_powered = fake_is_powered,
     .destroy = fake_destroy_power,
 };
 static const squid_power_ops_t minimal_power = {
@@ -206,7 +206,9 @@ static _Alignas(16) uint8_t white_image[IMAGE_BYTES];
 
 static void reset_fakes(void) {
     memset(calls, 0, sizeof(calls));
-    scan_fails = power_up_fails = vcom_fails = power_faulty = rails_stuck = rails_up = prepare_fails = false;
+    scan_fails = power_up_fails = vcom_fails = power_faulty = rails_up = prepare_fails = false;
+    power_faults_while_measuring = false;
+    power_off_failures = 0;
     driven_vcom_millivolts = measured_vcom_millivolts = 0;
     frames_scanned = temperature_reads = 0;
     memset(black_image, 0x00, sizeof(black_image));
@@ -231,6 +233,13 @@ static squid_refresh_t refresh_done(squid_display_t* display, const uint8_t* ima
     squid_display_stats_t stats;
     CHECK_EQUAL_INT(expected, squid_display_update(display, image, refresh, &stats));
     return stats.refresh;
+}
+
+static bool every_net_drive_is(int pushes) {
+    for (int pixel = 0; pixel < WIDTH * HEIGHT; pixel++) {
+        if (sim_panel.net_drive[pixel] != pushes) return false;
+    }
+    return true;
 }
 
 /* ---- tests ---- */
@@ -264,10 +273,10 @@ static void test_power_hold(void) {
     squid_display_set_glass(display, white_image);
     calls_were("p");
     squid_display_update(display, black_image, SQUID_REFRESH_FAST, NULL);
-    CHECK(calls_were("+Ov") && rails_up); /* held, VCOM off */
+    CHECK(calls_were("+Oov") && rails_up); /* held, outputs and VCOM off */
     advance_time_us((HOLD_MS - 1000) * 1000LL);
     squid_display_update(display, white_image, SQUID_REFRESH_FAST, NULL);
-    CHECK(calls_were("VOv")); /* no power-up */
+    CHECK(calls_were("VOov")); /* no power-up */
     advance_time_us((HOLD_MS - 1000) * 1000LL);
     CHECK(rails_up);
     advance_time_us(2000 * 1000LL);
@@ -275,18 +284,80 @@ static void test_power_hold(void) {
 
     /* Power lost during the hold, or VCOM not coming back: a full power-up. */
     squid_display_update(display, black_image, SQUID_REFRESH_FAST, NULL);
-    calls_were("+Ov");
+    CHECK(calls_were("+Oov"));
     vcom_fails = true;
     squid_display_update(display, white_image, SQUID_REFRESH_FAST, NULL);
-    CHECK(calls_were("V+Ov-")); /* and no hold without VCOM off */
+    CHECK(calls_were("V+Oov-")); /* and no hold without VCOM off */
     vcom_fails = false;
 
-    /* A hold ends early on request; a power-off that does not get through is reported. */
+    /* A hold ends early on request. */
     squid_display_update(display, black_image, SQUID_REFRESH_FAST, NULL);
     CHECK_EQUAL_INT(SQUID_OK, squid_display_power_off(display));
-    CHECK(calls_were("+Ov-"));
-    rails_up = rails_stuck = true;
+    CHECK(calls_were("+Oov-"));
+    squid_display_destroy(display);
+}
+
+/* The supply does not retry by itself: the display does. */
+static void test_failed_power_off_is_retried(void) {
+    reset_fakes();
+    squid_display_t* display = create_display(&full_board, HOLD_MS);
+    squid_display_set_glass(display, white_image);
+    squid_display_update(display, black_image, SQUID_REFRESH_FAST, NULL);
+    power_off_failures = 2;
+    advance_time_us((HOLD_MS + 50) * 1000LL); /* at the end of the hold */
+    CHECK(rails_up);
+    advance_time_us(1000 * 1000LL);
+    CHECK(!rails_up);
+
+    scan_fails = true; /* after a failed update */
+    power_off_failures = 2;
+    squid_display_update(display, white_image, SQUID_REFRESH_FAST, NULL);
+    CHECK(rails_up);
+    advance_time_us(1000 * 1000LL);
+    CHECK(!rails_up);
+    scan_fails = false;
+
+    squid_display_update(display, white_image, SQUID_REFRESH_FAST, NULL); /* on request */
+    power_off_failures = 2;
+    CHECK_EQUAL_INT(SQUID_OK, squid_display_power_off(display));
+    CHECK(!rails_up);
+    squid_display_update(display, black_image, SQUID_REFRESH_FAST, NULL);
+    power_off_failures = 1000;
     CHECK_EQUAL_INT(SQUID_ERR_POWER, squid_display_power_off(display));
+    CHECK(rails_up);
+    power_off_failures = 2;
+    squid_display_destroy(display);
+    CHECK(!rails_up && stub_timers == NULL);
+}
+
+/* What reaches the panel. Every pass pushes twice, unchanged pixels included. */
+static void test_full_and_clear_drive_every_pixel(void) {
+    reset_fakes();
+    for (int phase = 0; phase < 2; phase++) {
+        test_waveform_set(&gray_waveform, 0, phase, SQUID_LEVEL_WHITE, SQUID_LEVEL_WHITE, SQUID_DRIVE_TOWARD_WHITE);
+    }
+    squid_display_t* display = create_display(&full_board, 0);
+    squid_display_set_glass(display, white_image);
+    squid_sim_panel_reset_net_drive(&sim_panel);
+    squid_display_update(display, white_image, SQUID_REFRESH_PARTIAL, NULL);
+    CHECK(every_net_drive_is(0)); /* nothing changed */
+    int frames_before = frames_scanned;
+    squid_display_update(display, white_image, SQUID_REFRESH_FULL, NULL);
+    CHECK(every_net_drive_is(2));
+    int full_frames = frames_scanned - frames_before;
+
+    squid_sim_panel_reset_net_drive(&sim_panel);
+    frames_before = frames_scanned;
+    squid_display_stats_t stats;
+    squid_display_update(display, white_image, SQUID_REFRESH_CLEAR, &stats);
+    CHECK(every_net_drive_is(4)); /* to white, then to the image */
+    CHECK_EQUAL_INT(2 * full_frames, frames_scanned - frames_before);
+    CHECK_EQUAL_INT(2 * full_frames, stats.update.frames_scanned);
+
+    squid_sim_panel_reset_net_drive(&sim_panel);
+    squid_display_update(display, black_image, SQUID_REFRESH_CLEAR, NULL);
+    CHECK(every_net_drive_is(0)); /* to white, then to black */
+    CHECK_EQUAL_INT(4 * full_frames, frames_scanned - frames_before);
     squid_display_destroy(display);
 }
 
@@ -298,7 +369,7 @@ static void test_minimal_power_functions(void) {
     board.read_temperature = NULL;
     squid_display_t* display = create_display(&board, HOLD_MS);
     CHECK_EQUAL_INT(SQUID_REFRESH_CLEAR, refresh_done(display, black_image, SQUID_REFRESH_FULL, SQUID_OK));
-    CHECK(calls_were("+O-")); /* the rails are not held with VCOM on */
+    CHECK(calls_were("+Oo-")); /* the rails are not held with VCOM on */
     int millivolts = 0;
     CHECK_EQUAL_INT(SQUID_ERR_UNSUPPORTED, squid_display_calibrate_vcom(display, &millivolts));
     CHECK_EQUAL_INT(SQUID_OK, squid_display_power_off(display));
@@ -313,7 +384,7 @@ static void test_failures_drive_every_pixel_next(void) {
 
     scan_fails = true;
     refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_ERR_SINK);
-    CHECK(calls_were("+O-"));
+    CHECK(calls_were("+Oo-"));
     scan_fails = false;
     CHECK_EQUAL_INT(SQUID_REFRESH_FULL, refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_OK));
     CHECK_EQUAL_INT(SQUID_REFRESH_FAST, refresh_done(display, white_image, SQUID_REFRESH_FAST, SQUID_OK));
@@ -324,7 +395,7 @@ static void test_failures_drive_every_pixel_next(void) {
     CHECK_EQUAL_INT(SQUID_REFRESH_FULL, refresh_done(display, black_image, SQUID_REFRESH_PARTIAL, SQUID_OK));
 
     squid_display_power_off(display);
-    calls_were("");
+    memset(calls, 0, sizeof(calls));
     power_up_fails = true;
     frames_scanned = 0;
     refresh_done(display, white_image, SQUID_REFRESH_FAST, SQUID_ERR_POWER);
@@ -353,13 +424,22 @@ static void test_vcom_calibration(void) {
     CHECK_EQUAL_INT(SQUID_ERR_MEASUREMENT, squid_display_calibrate_vcom(display, &millivolts));
     CHECK_EQUAL_INT(-1, millivolts);
     CHECK_EQUAL_INT(1900, driven_vcom_millivolts);
-    CHECK(calls_were("+OM-"));
+    CHECK(calls_were("+OMo-"));
 
     measured_vcom_millivolts = 2100;
     CHECK_EQUAL_INT(SQUID_OK, squid_display_calibrate_vcom(display, &millivolts));
     CHECK_EQUAL_INT(2100, millivolts);
     CHECK_EQUAL_INT(2100, driven_vcom_millivolts);
-    CHECK(calls_were("+OMv"));
+    CHECK(calls_were("+OMov"));
+
+    /* A power fault meanwhile: the reading is not used. */
+    power_faults_while_measuring = true;
+    measured_vcom_millivolts = 2300;
+    CHECK_EQUAL_INT(SQUID_ERR_POWER, squid_display_calibrate_vcom(display, &millivolts));
+    CHECK_EQUAL_INT(2100, millivolts);
+    CHECK_EQUAL_INT(2100, driven_vcom_millivolts);
+    CHECK(!rails_up);
+    power_faulty = false;
     CHECK_EQUAL_INT(SQUID_REFRESH_CLEAR, refresh_done(display, white_image, SQUID_REFRESH_FAST, SQUID_OK));
     squid_display_destroy(display);
 }
@@ -381,6 +461,19 @@ static void test_invalid_boards(void) {
     board.get_waveforms = NULL;
     CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_display_create(&config, &display));
     board = full_board;
+    squid_panel_timing_t narrow_panel = test_panel;
+    narrow_panel.width = 48; /* not a multiple of 32 */
+    board.panel = &narrow_panel;
+    CHECK_EQUAL_INT(SQUID_ERR_ARG, squid_display_create(&config, &display));
+
+    board = full_board;
+    config.vcom_millivolts = 0;
+    config.power_hold_ms = UINT32_MAX;
+    CHECK_EQUAL_INT(SQUID_OK, squid_display_create(&config, &display));
+    CHECK(options_received.power_on_limit_ms == UINT32_MAX);
+    squid_display_destroy(display);
+    display = NULL;
+
     prepare_fails = true;
     CHECK_EQUAL_INT(SQUID_ERR_IO, squid_display_create(&config, &display));
     CHECK(display == NULL);
@@ -393,6 +486,8 @@ int main(void) {
     squid_sim_panel_init(&sim_panel, WIDTH, HEIGHT, SQUID_PACKING_FIRST_PIXEL_HIGH_BITS);
     RUN_TEST(test_unknown_glass_is_cleared);
     RUN_TEST(test_power_hold);
+    RUN_TEST(test_failed_power_off_is_retried);
+    RUN_TEST(test_full_and_clear_drive_every_pixel);
     RUN_TEST(test_minimal_power_functions);
     RUN_TEST(test_failures_drive_every_pixel_next);
     RUN_TEST(test_vcom_calibration);

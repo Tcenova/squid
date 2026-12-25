@@ -17,7 +17,11 @@ def cmake_sources():
     text = re.sub(r"#.*", "", (ROOT / "CMakeLists.txt").read_text())
     source_lists = re.search(r"idf_component_register\(\s*SRCS(.*?)INCLUDE_DIRS", text, re.S).group(1)
     sources = set()
-    for list_name in re.findall(r"\$\{(\w+)\}", source_lists):
+    for entry in source_lists.split():
+        list_match = re.fullmatch(r"\$\{(\w+)\}", entry)
+        if not list_match:
+            sys.exit(f"CMakeLists.txt: SRCS may only name lists, not {entry}")
+        list_name = list_match.group(1)
         sources.update(re.search(rf"set\({list_name}\s(.*?)\)", text, re.S).group(1).split())
     return sources
 

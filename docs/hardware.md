@@ -19,7 +19,7 @@ On other targets it compiles to a stub that returns
 | GPIO matrix | routes the signals; connects CKV only during a scan | none | `scan_lcd.c` |
 | PIE vector unit | the render and analysis kernels | the rendering itself, 32 pixels per step | `render_vector.c`, `analysis_vector.c` |
 | GDMA async memcpy (optional) | copies transition rows from PSRAM to internal RAM | none while copying | `dma_copier.c` |
-| TPS65185 power chip (I2C) | panel rails, VCOM, faults, temperature | I2C register accesses per update | `tps65185.c`, `tps65185_power.c`, board file |
+| TPS65185 power chip (I2C) | panel rails, VCOM, faults, temperature | I2C register accesses per update | `src/power/`, board file |
 | PCNT, MCPWM capture | bring-up checks only | — | `examples/scan_bringup` |
 
 ## Signal flow
@@ -271,10 +271,11 @@ about +22 V and −20 V for the gate drivers, and VCOM, a small negative
 voltage set per panel. The TI TPS65185 is a common power chip for this, and
 squid includes support for it: register access (`squid_tps65185.h`, with
 `squid_tps65185_i2c.h` for ESP-IDF's I2C driver) and the sequences, fault checks
-and VCOM calibration (`squid_tps65185_power.h`). squid reaches the chip only through register read and write functions, so a board can put it on any
-I2C bus, behind its own driver. The chip's control lines (WAKEUP, PWRUP,
-VCOM_CTRL) and its PWR_GOOD output are wired by the board: they may
-be GPIOs or, as on the test board, pins of an I/O expander.
+and VCOM calibration (`squid_tps65185_power.h`). squid reaches the chip only
+through register read and write functions, so a board can put it on any I2C bus,
+behind its own driver. The chip's control lines (WAKEUP, PWRUP, VCOM_CTRL) and
+its PWR_GOOD output are wired by the board: they may be GPIOs or, as on the test
+board, pins of an I/O expander.
 
 squid uses the chip's features:
 

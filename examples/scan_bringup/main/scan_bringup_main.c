@@ -27,6 +27,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "squid_board_metalio_plus.h"
+#include "squid/squid_tps65185_power.h"
 #include "squid/squid_engine.h"
 #include "squid/squid_pixels.h"
 #include "squid/squid_scan.h"
@@ -321,8 +322,7 @@ static squid_err_t census_scan(void* context, const uint8_t* const* rows, int ro
     }
     /* What actually leaves the DMA: sample the data pins during the scan. */
     pinned_scan_t pinned = {.rows = rows, .row_count = row_count, .repeat_count = repeat_count};
-    squid_scan_pins_t board_pins = squid_metalio_plus_scan_pins();
-    const squid_scan_pins_t* pins = &board_pins;
+    const squid_scan_pins_t* pins = &squid_board_metalio_plus.pins;
     xTaskCreatePinnedToCore(pinned_scan_task, "scan", 4096, &pinned, MAIN_TASK_PRIORITY, NULL,
                             1 - xPortGetCoreID());
     while (!pinned.done) {
@@ -341,7 +341,7 @@ static void census_first_light_updates(void) {
     squid_engine_config_t config = {
         .width = panel->width,
         .height = panel->height,
-        .packing = SQUID_METALIO_PLUS_PACKING,
+        .packing = squid_board_metalio_plus.packing,
         .use_transition_buffer = true,
         .glass_state_buffer = heap_caps_aligned_alloc(16, image_bytes, MALLOC_CAP_SPIRAM),
         .frame_buffer = heap_caps_aligned_alloc(16, (size_t)panel->width / 4 * panel->height,
@@ -475,7 +475,7 @@ static void run_update(const char* label, uint32_t frame_memory, int mode, unsig
     squid_engine_config_t config = {
         .width = panel->width,
         .height = panel->height,
-        .packing = SQUID_METALIO_PLUS_PACKING,
+        .packing = squid_board_metalio_plus.packing,
         .use_transition_buffer = true,
         .glass_state_buffer = glass,
         .frame_buffer = frame,
@@ -541,25 +541,27 @@ void app_main(void) {
     printf("\nsquid scan bring-up, panel power OFF\n");
 
     /* 1. board */
-    squid_metalio_plus_config_t board_config = {0};
-    squid_metalio_plus_t* board = NULL;
-    squid_err_t result = squid_metalio_plus_create(&board_config, &board);
+    const squid_board_t* board = &squid_board_metalio_plus;
+    const squid_power_options_t power_options = {0};
+    squid_power_ops_t power = {0};
+    squid_err_t result = board->prepare(board->context);
+    if (result == SQUID_OK) result = board->create_power(board->context, &power_options, &power);
     check(result == SQUID_OK, "board created (expander answers, power chip off)");
     if (result == SQUID_OK) {
         uint8_t revision = 0;
         int celsius = 0;
-        result = squid_tps65185_power_probe(squid_metalio_plus_power(board), &revision, &celsius);
+        result = squid_tps65185_power_probe(power.context, &revision, &celsius);
         printf("  power chip: result %d, revision 0x%02X, thermistor %d C\n", result, revision,
                celsius);
         check(result == SQUID_OK, "power chip answers in standby");
-        check(!squid_tps65185_power_is_powered(squid_metalio_plus_power(board)), "panel power is off");
+        check(!squid_tps65185_power_is_powered(power.context), "panel power is off");
     }
 
     /* 2-3. scan */
-    panel = squid_metalio_plus_panel();
+    panel = board->panel;
     squid_scan_config_t scan_config = {
         .panel = panel,
-        .pins = squid_metalio_plus_scan_pins(),
+        .pins = board->pins,
         .rows_may_be_in_external_memory = true,
         .latch_offset_clocks = SCAN_LATCH_OFFSET_CLOCKS,
     };

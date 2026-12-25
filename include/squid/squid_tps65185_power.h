@@ -72,7 +72,8 @@ typedef struct {
      * squid_tps65185_power_set_vcom_enabled(); 0: 10 s. */
     uint32_t power_on_limit_ms;
     uint32_t wakeup_settle_ms;   /**< from WAKEUP to the first register access; 0: 50 ms */
-    uint32_t output_disable_us;  /**< from outputs off to the rails dropping; 0: 12 us */
+    uint32_t output_disable_us;  /**< from outputs off to the rails dropping, from the panel's
+                                  * datasheet; 0: 12 us */
     uint8_t up_sequence_order;   /**< UPSEQ0; 0: 0xE4 */
     uint8_t up_sequence_delays;  /**< UPSEQ1; 0: 0x55 */
     /** How measure_vcom calibrates (squid_power_ops_t); NULL:
@@ -96,18 +97,17 @@ squid_power_ops_t squid_tps65185_power_ops(squid_tps65185_power_t* power);
 /**
  * For squid_board_t.create_power: creates the object with the display's options
  * and returns its operations, including `destroy`. A VCOM in `options` replaces
- * the one in `config`; a power_on_limit_ms in `config` is kept.
+ * the one in `config`; the longer power_on_limit_ms counts. For the other
+ * functions here, the operations' `context` is the squid_tps65185_power_t.
  */
 squid_err_t squid_tps65185_create_ops(const squid_tps65185_power_config_t* config,
                                       const squid_power_options_t* options, squid_power_ops_t* ops_out);
 
-/** Changes power_on_limit_ms (0: 10 s), from the next power_on or set_vcom_enabled. */
-void squid_tps65185_power_set_limit(squid_tps65185_power_t* power, uint32_t power_on_limit_ms);
-
 /**
  * Wakes the power chip into standby (no rails, no VCOM), reads its revision
  * and, if `celsius_out` is not NULL, tries a thermistor reading, then puts it
- * back to sleep. For bring-up; never powers the panel.
+ * back to sleep. For bring-up; never powers the panel. SQUID_ERR_ARG while the
+ * panel is powered. `celsius_out` is INT32_MIN when there is no reading.
  */
 squid_err_t squid_tps65185_power_probe(squid_tps65185_power_t* power, uint8_t* revision_out,
                                             int* celsius_out);

@@ -27,7 +27,9 @@ typedef struct {
  * (`static const` in C, `constexpr` in C++), so it stays in flash.
  */
 typedef struct {
-    const squid_panel_timing_t* panel; /**< a preset (squid_timing.h) or the board's own */
+    const squid_panel_timing_t* panel; /**< a preset (squid_timing.h) or the board's own.
+                                        * The width must be a multiple of 32, and
+                                        * width x height of 64. */
     squid_scan_pins_t pins;            /**< where the panel signals are wired */
     squid_code_packing_t packing;      /**< pixel order on the data bus */
 
@@ -37,7 +39,9 @@ typedef struct {
      * its functions: from a power chip driver (squid_tps65185_create_ops()) or
      * the board's own. power_on, power_off and set_output_enable are required.
      * Called once, by squid_display_create(); the display calls `destroy`.
-     * Return SQUID_ERR_UNSUPPORTED if the supply cannot drive the VCOM asked for.
+     * Return an error if the supply cannot drive the VCOM asked for. On an
+     * error, leave the panel unpowered and free everything: `destroy` is not
+     * called.
      */
     squid_err_t (*create_power)(void* context, const squid_power_options_t* options,
                                 squid_power_ops_t* power_out);
@@ -47,7 +51,8 @@ typedef struct {
      * reachable and switches the panel's outputs off. */
     squid_err_t (*prepare)(void* context);
     /** Optional. The panel's temperature, which selects the waveform table.
-     * Without it, or if it fails, 25 °C is assumed. */
+     * Called with the panel powered. Without it, or if it fails, 25 °C is
+     * assumed. */
     squid_err_t (*read_temperature)(void* context, int* celsius_out);
 } squid_board_t;
 

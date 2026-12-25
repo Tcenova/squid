@@ -211,6 +211,7 @@ static squid_err_t power_on(void* context) {
     }
     if (result == SQUID_OK) {
         power->powered = true;
+        power->power_off_failing = false;
         power->vcom_enabled = true;
         /* No limit, no power: the rails never stay up unguarded. */
         result = arm_power_timer(power, power->config.power_on_limit_ms);
@@ -398,9 +399,6 @@ static squid_err_t measure_vcom(void* context, squid_null_frame_scanner_t scan_n
     return result;
 }
 
-/* squid_power_ops_t.is_powered. */
-static bool is_powered(void* context) { return squid_tps65185_power_is_powered(context); }
-
 squid_power_ops_t squid_tps65185_power_ops(squid_tps65185_power_t* power) {
     squid_power_ops_t ops = {
         .context = power,
@@ -411,7 +409,6 @@ squid_power_ops_t squid_tps65185_power_ops(squid_tps65185_power_t* power) {
         .set_vcom_enabled = set_vcom_enabled,
         .set_vcom_millivolts = set_vcom_millivolts,
         .measure_vcom = measure_vcom,
-        .is_powered = is_powered,
     };
     return ops;
 }
@@ -424,19 +421,13 @@ squid_err_t squid_tps65185_create_ops(const squid_tps65185_power_config_t* confi
     if (!config || !options || !ops_out) return SQUID_ERR_ARG;
     squid_tps65185_power_config_t merged = *config;
     if (options->vcom_millivolts) merged.vcom_millivolts = options->vcom_millivolts;
-    if (!merged.power_on_limit_ms) merged.power_on_limit_ms = options->power_on_limit_ms;
+    if (merged.power_on_limit_ms < options->power_on_limit_ms) merged.power_on_limit_ms = options->power_on_limit_ms;
     squid_tps65185_power_t* power;
     squid_err_t result = squid_tps65185_power_create(&merged, &power);
     if (result != SQUID_OK) return result;
     *ops_out = squid_tps65185_power_ops(power);
     ops_out->destroy = destroy;
     return SQUID_OK;
-}
-
-void squid_tps65185_power_set_limit(squid_tps65185_power_t* power, uint32_t power_on_limit_ms) {
-    xSemaphoreTake(power->power_lock, portMAX_DELAY);
-    power->config.power_on_limit_ms = power_on_limit_ms ? power_on_limit_ms : DEFAULT_POWER_ON_LIMIT_MS;
-    xSemaphoreGive(power->power_lock);
 }
 
 squid_err_t squid_tps65185_power_read_status(squid_tps65185_power_t* power,
@@ -536,9 +527,9 @@ bool squid_tps65185_power_is_powered(const squid_tps65185_power_t* power) {
 squid_err_t squid_tps65185_power_set_vcom_millivolts(squid_tps65185_power_t* power, int millivolts) {
     if (!power || millivolts <= 0 || millivolts > SQUID_TPS65185_VCOM_MAX_MILLIVOLTS) return SQUID_ERR_ARG;
     xSemaphoreTake(power->power_lock, portMAX_DELAY);
-    power->config.vcom_millivolts = millivolts;
     squid_err_t result = SQUID_OK;
     if (power->powered) result = squid_tps65185_set_vcom_millivolts(&power->config.chip, millivolts);
+    if (result == SQUID_OK) power->config.vcom_millivolts = millivolts;
     xSemaphoreGive(power->power_lock);
     return result;
 }

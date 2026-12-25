@@ -23,9 +23,14 @@ static const char* TAG = "squid_display";
  * a safety timer in the power supply may switch the panel off. */
 #define POWER_LIMIT_MARGIN_MS 30000u
 
-/* squid_display_power_off() waits this long for a power-off to get through. */
+/* A power-off that fails is tried again this often ... */
+#define POWER_OFF_RETRY_MS 100
+/* ... and squid_display_power_off() keeps trying for this long. */
 #define POWER_OFF_WAIT_MS 1000
-#define POWER_OFF_POLL_MS 20
+
+/* What the engine's transition buffer and several frame buffers need. */
+#define WIDTH_MULTIPLE 32
+#define FRAME_BYTES_MULTIPLE 16
 
 #define DEFAULT_TEMPERATURE_CELSIUS 25
 #define TEMPERATURE_REFRESH_US 60000000
@@ -43,8 +48,10 @@ struct squid_display {
 
     squid_power_ops_t power;
     SemaphoreHandle_t power_lock;       /* the fields below, against the hold timer */
-    esp_timer_handle_t power_off_timer; /* ends the hold */
+    esp_timer_handle_t power_off_timer; /* ends the hold, or retries a power-off */
     bool powered;
+    bool power_off_failing;             /* reported once */
+    bool destroying;
 
     squid_scan_t* scan;
     squid_engine_t* engine;
@@ -63,10 +70,21 @@ struct squid_display {
 
 /* ---- power (callers hold power_lock) ---- */
 
+/* A failure is tried again by the timer until it gets through. */
 static squid_err_t power_off_locked(squid_display_t* display) {
     esp_timer_stop(display->power_off_timer);
     display->powered = false;
-    return display->power.power_off(display->power.context);
+    squid_err_t result = display->power.power_off(display->power.context);
+    if (result == SQUID_OK) {
+        display->power_off_failing = false;
+        return SQUID_OK;
+    }
+    if (!display->power_off_failing) {
+        ESP_LOGE(TAG, "panel power-off failed (result %d): retrying every %d ms", (int)result, POWER_OFF_RETRY_MS);
+        display->power_off_failing = true;
+    }
+    if (!display->destroying) esp_timer_start_once(display->power_off_timer, POWER_OFF_RETRY_MS * 1000);
+    return result;
 }
 
 /* Rails and VCOM up, outputs enabled: from the hold, or by a full power-up. */
@@ -94,19 +112,21 @@ static squid_err_t power_on_locked(squid_display_t* display) {
  * or the drive failed. */
 static void hold_or_power_off_locked(squid_display_t* display, bool succeeded) {
     const squid_power_ops_t* power = &display->power;
+    power->set_output_enable(power->context, false);
     if (succeeded && display->power_hold_ms && power->set_vcom_enabled &&
         power->set_vcom_enabled(power->context, false) == SQUID_OK &&
         esp_timer_start_once(display->power_off_timer, (uint64_t)display->power_hold_ms * 1000) == ESP_OK) {
         return;
     }
-    if (power_off_locked(display) != SQUID_OK) ESP_LOGE(TAG, "panel power-off failed");
+    power_off_locked(display);
 }
 
-/* The hold is over. An update in progress has the lock and starts a new hold. */
+/* The hold is over, or a power-off has to be tried again. An update in progress
+ * has the lock, and ends with a new hold or a power-off of its own. */
 static void power_off_timer_fired(void* context) {
     squid_display_t* display = context;
     if (xSemaphoreTake(display->power_lock, 0) != pdTRUE) return;
-    power_off_locked(display);
+    if (!display->destroying) power_off_locked(display);
     xSemaphoreGive(display->power_lock);
 }
 
@@ -230,17 +250,15 @@ squid_err_t squid_display_set_glass(squid_display_t* display, const uint8_t* ima
 
 squid_err_t squid_display_power_off(squid_display_t* display) {
     if (!display) return SQUID_ERR_ARG;
-    const squid_power_ops_t* power = &display->power;
-    xSemaphoreTake(display->power_lock, portMAX_DELAY);
-    squid_err_t result = power_off_locked(display);
-    xSemaphoreGive(display->power_lock);
-    if (!power->is_powered) return result;
-    /* The power functions may be retrying by themselves. */
     int64_t give_up_us = esp_timer_get_time() + POWER_OFF_WAIT_MS * 1000LL;
-    while (power->is_powered(power->context) && esp_timer_get_time() < give_up_us) {
-        vTaskDelay(pdMS_TO_TICKS(POWER_OFF_POLL_MS));
+    while (true) {
+        xSemaphoreTake(display->power_lock, portMAX_DELAY);
+        squid_err_t result = power_off_locked(display);
+        xSemaphoreGive(display->power_lock);
+        if (result == SQUID_OK) return SQUID_OK;
+        if (esp_timer_get_time() >= give_up_us) return SQUID_ERR_POWER;
+        vTaskDelay(pdMS_TO_TICKS(POWER_OFF_RETRY_MS));
     }
-    return power->is_powered(power->context) ? SQUID_ERR_POWER : SQUID_OK;
 }
 
 /* ---- VCOM ---- */
@@ -276,6 +294,8 @@ squid_err_t squid_display_calibrate_vcom(squid_display_t* display, int* millivol
         if (result == SQUID_OK) {
             display->needs_clear = true;
             result = power->measure_vcom(power->context, scan_null_frames, &null_frames, &millivolts);
+            /* A fault meanwhile makes the reading worthless. */
+            if (result == SQUID_OK && power->check_power) result = power->check_power(power->context);
             if (result == SQUID_OK) result = power->set_vcom_millivolts(power->context, millivolts);
             if (result == SQUID_OK) *millivolts_out = millivolts;
             hold_or_power_off_locked(display, result == SQUID_OK);
@@ -294,9 +314,10 @@ static uint8_t* allocate_image_memory(size_t bytes, uint32_t extra_capabilities)
 }
 
 static squid_err_t create_power(squid_display_t* display, const squid_display_config_t* config) {
+    uint32_t hold_ms = config->power_hold_ms;
     const squid_power_options_t options = {
         .vcom_millivolts = config->vcom_millivolts,
-        .power_on_limit_ms = config->power_hold_ms + POWER_LIMIT_MARGIN_MS,
+        .power_on_limit_ms = hold_ms > UINT32_MAX - POWER_LIMIT_MARGIN_MS ? UINT32_MAX : hold_ms + POWER_LIMIT_MARGIN_MS,
     };
     squid_power_ops_t power = {0};
     squid_err_t result = display->board->create_power(display->board->context, &options, &power);
@@ -336,6 +357,12 @@ squid_err_t squid_display_create(const squid_display_config_t* config, squid_dis
     const squid_board_t* board = config->board;
     if (!board || !board->panel || !board->create_power || !board->get_waveforms ||
         config->frame_buffer_count < 0 || config->frame_buffer_count > SQUID_ENGINE_MAX_FRAME_BUFFERS) {
+        return SQUID_ERR_ARG;
+    }
+    size_t frame_bytes = (size_t)board->panel->width / 4 * board->panel->height;
+    if (board->panel->width % WIDTH_MULTIPLE || frame_bytes % FRAME_BYTES_MULTIPLE) {
+        ESP_LOGE(TAG, "panel size %d x %d not supported: see squid_board_t.panel", board->panel->width,
+                 board->panel->height);
         return SQUID_ERR_ARG;
     }
     squid_display_t* display = heap_caps_calloc(1, sizeof(*display), MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
@@ -381,12 +408,17 @@ failed:
 
 void squid_display_destroy(squid_display_t* display) {
     if (!display) return;
+    if (display->power.power_off && squid_display_power_off(display) != SQUID_OK) {
+        ESP_LOGE(TAG, "destroyed with the panel still powered");
+    }
     if (display->power_off_timer) {
+        xSemaphoreTake(display->power_lock, portMAX_DELAY);
+        display->destroying = true;
         esp_timer_stop(display->power_off_timer);
+        xSemaphoreGive(display->power_lock);
         squid_flush_timer_task(); /* no callback may run once the memory is freed */
         esp_timer_delete(display->power_off_timer);
     }
-    if (display->power.power_off) display->power.power_off(display->power.context);
     if (display->power.destroy) display->power.destroy(display->power.context);
     squid_engine_destroy(display->engine);
     squid_scan_destroy(display->scan);

@@ -72,8 +72,10 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
   project's `components/` directory, or add its path to `EXTRA_COMPONENT_DIRS`
   as the examples do. Keep the directory name `squid`: ESP-IDF names a
   component after its directory.
-- **PlatformIO:** `library.json` selects the files to build; add the repository as a library (`lib_deps` with a path or
-  git URL).
+- **PlatformIO:** `library.json` selects the files to build; add the repository as
+  a library (`lib_deps` with a path or git URL). It needs PlatformIO Core 6.2 or
+  newer. The official `espressif32` platform (9.0.0) has no ESP32-S31 yet, so use
+  pioarduino's (61.04.00): `test/platformio/platformio.ini` is a working setup.
 - **Requirements:** ESP-IDF 6.1.1 or newer (6.1.1 is the version tested; 6.1
   has only preview support for the ESP32-S31 and does not build squid), PSRAM enabled
   (`CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_USE_MALLOC=y`) for the image and frame
@@ -154,7 +156,7 @@ if (!stored_vcom) {
 squid_display_update(display, image, SQUID_REFRESH_FULL, NULL);
 squid_display_update(display, next_image, SQUID_REFRESH_PARTIAL, NULL);
 
-squid_display_power_off(display); /* before deep sleep */
+squid_display_power_off(display); /* before sleep or a restart; check the result */
 ```
 
 | Refresh | Drives | Mode |
@@ -197,9 +199,12 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 - **Tested on one board with one panel.** Check another panel's timing and
   VCOM as [adding a board](docs/adding-a-board.md) describes before powering it.
 - **Panels:** the scan backend drives an 8-bit data bus and widths that are a
-  multiple of 16 pixels (32 with a transition buffer).
+  multiple of 16 pixels. The display object needs a multiple of 32, and
+  width x height a multiple of 64.
 - **LCD_CAM is squid's alone.** The scan cannot share it with esp_lcd or a
   camera driver; `squid_scan_create` returns `SQUID_ERR_STATE` then.
+- **No automatic light sleep while a display exists.** The CKV timer holds
+  ESP-IDF's lock against it (with `CONFIG_PM_ENABLE`).
 - **ESP32-S3:** planned; no scan backend yet (see "Supported hardware").
 - **Private ESP-IDF parts.** The scan backend uses private ESP-IDF headers and
   the layout of its DMA list items. It checks that layout when the scan is
@@ -236,7 +241,7 @@ rendering every phase.
 
 ## License
 
-squid's own code is **MIT** (`LICENSE`). It compiles in waveform data from
+squid's own code is **MIT** (`LICENSE`). It includes waveform data from
 other projects, each with its license and origin next to it:
 
 | Folder | License |

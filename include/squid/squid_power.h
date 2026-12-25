@@ -14,7 +14,7 @@
  *   set_output_enable(false)
  *   power_off()                outputs are disabled before the rails drop
  *
- * On any scan error, call power_off() straight away: a panel left powered
+ * On any scan error, call power_off() straight away, and again if it fails: a panel left powered
  * without scanning sits at a DC voltage, which can damage it.
  *
  * SPDX-License-Identifier: MIT
@@ -41,9 +41,8 @@ typedef struct {
     squid_err_t (*power_on)(void* context);
 
     /** Disables the outputs, then drops VCOM and the rails. Always safe to
-     * call. An error means the rails may still be up: call it again, or cut
-     * the supply another way (a board may also keep trying by itself; see
-     * squid_tps65185_power_is_powered). */
+     * call. An error means the rails may still be up: the display calls it
+     * again until it succeeds. */
     squid_err_t (*power_off)(void* context);
 
     /** XOE and MODE together. */
@@ -69,8 +68,6 @@ typedef struct {
      * powered with its outputs enabled. */
     squid_err_t (*measure_vcom)(void* context, squid_null_frame_scanner_t scan_null_frames,
                                 void* scanner_context, int* millivolts_out);
-    /** True while the rails are, or may still be, up. */
-    bool (*is_powered)(void* context);
     /** Powers off and frees `context`. NULL: there is nothing to free. */
     void (*destroy)(void* context);
 } squid_power_ops_t;
@@ -79,7 +76,7 @@ typedef struct {
 typedef struct {
     int vcom_millivolts; /**< VCOM magnitude to drive; 0: the supply's default */
     /** The longest the panel may need power without a break. A supply with a
-     * time limit of its own must allow this much. */
+     * time limit of its own must allow at least this much. */
     uint32_t power_on_limit_ms;
 } squid_power_options_t;
 

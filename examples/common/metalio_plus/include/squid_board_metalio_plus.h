@@ -15,12 +15,7 @@
  */
 #pragma once
 
-#include "driver/i2c_master.h"
 #include "squid/squid_board.h"
-#include "squid/squid_display.h"
-#include "squid/squid_scan.h"
-#include "squid/squid_timing.h"
-#include "squid/squid_tps65185_power.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -59,69 +54,16 @@ extern "C" {
     (SQUID_METALIO_PLUS_EXPANDER_VCOM_CTRL | SQUID_METALIO_PLUS_EXPANDER_PWRUP |           \
      SQUID_METALIO_PLUS_EXPANDER_WAKEUP)
 
-/** Pixel order on the data bus of this board. */
-#define SQUID_METALIO_PLUS_PACKING SQUID_PACKING_FIRST_PIXEL_HIGH_BITS
-
-/** VCOM used until the application sets this panel's own. */
+/** VCOM driven until the panel's own is known. */
 #define SQUID_METALIO_PLUS_DEFAULT_VCOM_MILLIVOLTS 1200
 
-/** Board options. Zero-initialise and set only what you need. */
-typedef struct {
-    /** Bus to use. NULL: the board creates one on GPIO0/1 (and deletes it),
-     * unless the application reaches both chips itself (see below). */
-    i2c_master_bus_handle_t i2c_bus;
-
-    /**
-     * Expander access. The expander also carries keys, touch reset and the
-     * power switch, so an application that already drives it passes its own
-     * functions here and the board never writes it directly. With NULL the
-     * board drives the expander itself, setting the screen and radio rails on
-     * and touch out of reset.
-     */
-    squid_err_t (*expander_set_outputs)(void* context, uint16_t mask, uint16_t values);
-    squid_err_t (*expander_read_inputs)(void* context, uint16_t* inputs_out); /**< all 16 input bits */
-    void* expander_context; /**< passed to both expander functions */
-
-    /**
-     * Power chip (TPS65185) register access, for an application that owns the
-     * I2C bus through another driver (for example Arduino Wire behind its own
-     * lock). Both NULL: the board adds the chip as a device on `i2c_bus`. With
-     * these and the expander functions given, the board uses no I2C itself.
-     */
-    squid_err_t (*power_chip_read_register)(void* context, uint8_t register_address,
-                                          uint8_t* value_out);
-    squid_err_t (*power_chip_write_register)(void* context, uint8_t register_address,
-                                           uint8_t value); /**< see power_chip_read_register */
-    void* power_chip_context; /**< passed to both power chip functions */
-
-    int vcom_millivolts;        /**< 0: SQUID_METALIO_PLUS_DEFAULT_VCOM_MILLIVOLTS */
-    uint32_t power_on_limit_ms; /**< see squid_tps65185_power_config_t; 0: 10 s, or what a display needs */
-} squid_metalio_plus_config_t;
-
-/** The board: power chip, expander lines and the safety timer. */
-typedef struct squid_metalio_plus squid_metalio_plus_t;
-
-/** Switches the power chip off, drives XOE/MODE/BORDER low, and keeps it so. */
-squid_err_t squid_metalio_plus_create(const squid_metalio_plus_config_t* config,
-                                  squid_metalio_plus_t** board_out);
-/** Powers off first. */
-void squid_metalio_plus_destroy(squid_metalio_plus_t* board);
-
-/** The board for squid_display_create(). Valid until destroy. */
-const squid_board_t* squid_metalio_plus_describe(const squid_metalio_plus_t* board);
-
-/** The power functions to give a display layer (squid_power.h). Valid until destroy. */
-squid_power_ops_t squid_metalio_plus_power_ops(squid_metalio_plus_t* board);
-
-/** The panel timing preset for this board's glass. */
-const squid_panel_timing_t* squid_metalio_plus_panel(void);
-
-/** Scan pin assignment for squid_scan_config_t. */
-squid_scan_pins_t squid_metalio_plus_scan_pins(void);
-
-/** The board's panel power: VCOM setting and calibration, status, chip probe
- * (squid_tps65185_power.h). Valid until destroy. */
-squid_tps65185_power_t* squid_metalio_plus_power(squid_metalio_plus_t* board);
+/**
+ * The board, for squid_display_create(). To use the parts directly, call its
+ * `prepare`, then its `create_power`; the `context` of the power functions is
+ * a squid_tps65185_power_t. The board drives the I2C bus and the port expander
+ * itself, and there can be one of it.
+ */
+extern const squid_board_t squid_board_metalio_plus;
 
 #ifdef __cplusplus
 }
