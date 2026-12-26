@@ -77,8 +77,9 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
   a library (`lib_deps` with a path or git URL). It needs PlatformIO Core 6.2 or
   newer. The official `espressif32` platform (9.0.0) has no ESP32-S31 yet, so use
   pioarduino's (61.04.00): `test/platformio/platformio.ini` is a working setup.
-- **Requirements:** ESP-IDF 6.1.1 or newer (6.1.1 is the version tested; 6.1
-  has only preview support for the ESP32-S31 and does not build SQUID), PSRAM enabled
+- **Requirements:** ESP-IDF 6.1.1 or newer (6.1.0 has only preview support for
+  the ESP32-S31 and does not build SQUID; the pre-6.1.1 snapshot in pioarduino
+  61.04.00-RC1 does and is tested too), PSRAM enabled
   (`CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_USE_MALLOC=y`) for the image and frame
   buffers. The examples' `sdkconfig.defaults` show a working set.
 
