@@ -24,6 +24,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+#if defined(_WIN32)
+#include <malloc.h>
+#endif
 #if defined(ESP_PLATFORM)
 #include "esp_heap_caps.h"
 #endif
@@ -129,10 +132,22 @@ static void* allocate_fast(size_t size) {
 #endif
 }
 
-/* 16-byte aligned allocation (vector loads need it). aligned_alloc wants the
- * size to be a multiple of the alignment. */
+/* 16-byte aligned memory (vector loads need it), for free_aligned(). */
 static void* allocate_aligned(size_t size) {
+#if defined(_WIN32)
+    return _aligned_malloc(size, 16);
+#else
+    /* It wants the size to be a multiple of the alignment. */
     return aligned_alloc(16, (size + 15) / 16 * 16);
+#endif
+}
+
+static void free_aligned(void* memory) {
+#if defined(_WIN32)
+    _aligned_free(memory);
+#else
+    free(memory);
+#endif
 }
 
 squid_err_t squid_engine_create(const squid_engine_config_t* config, squid_engine_t** engine_out) {
@@ -229,9 +244,9 @@ squid_err_t squid_engine_create(const squid_engine_config_t* config, squid_engin
 
 void squid_engine_destroy(squid_engine_t* engine) {
     if (!engine) return;
-    if (engine->engine_owns_glass_state) free(engine->glass_state);
-    if (engine->engine_owns_frame_buffer) free(engine->frame_buffers[0]);
-    if (engine->engine_owns_transition_buffer) free(engine->transition_buffer);
+    if (engine->engine_owns_glass_state) free_aligned(engine->glass_state);
+    if (engine->engine_owns_frame_buffer) free_aligned(engine->frame_buffers[0]);
+    if (engine->engine_owns_transition_buffer) free_aligned(engine->transition_buffer);
     free(engine->frame_row_table);
     free(engine->all_hold_row);
     free(engine->row_spans);
