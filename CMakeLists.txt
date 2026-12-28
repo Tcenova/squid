@@ -14,13 +14,20 @@ set(SQUID_CORE_SOURCES
     src/core/waveform.c
     src/core/pixels.c
     src/core/render_fast.c
-    src/core/render_vector.c
-    src/core/analysis_vector.c
+    src/core/simd.c
     src/core/plan.c
     src/core/engine.c
     src/core/timing.c
     src/core/panels.c
     src/core/vcom.c
+)
+
+# One folder per chip; each file is empty on the other chips.
+set(SQUID_SIMD_SOURCES
+    src/arch/esp32s3/build_transitions_s3.S
+    src/arch/esp32s3/render_transitions_s3.S
+    src/arch/esp32s31/build_transitions_s31.S
+    src/arch/esp32s31/render_transitions_s31.S
 )
 
 set(SQUID_WAVEFORM_SOURCES
@@ -52,7 +59,7 @@ set(SQUID_DEVICE_SOURCES
 
 if(ESP_PLATFORM)
     idf_component_register(
-        SRCS ${SQUID_CORE_SOURCES} ${SQUID_WAVEFORM_SOURCES} ${SQUID_DEVICE_SOURCES}
+        SRCS ${SQUID_CORE_SOURCES} ${SQUID_SIMD_SOURCES} ${SQUID_WAVEFORM_SOURCES} ${SQUID_DEVICE_SOURCES}
         INCLUDE_DIRS ${SQUID_PUBLIC_INCLUDE_DIRS}
         # squid_tps65185_i2c.h includes driver/i2c_master.h.
         REQUIRES esp_driver_i2c

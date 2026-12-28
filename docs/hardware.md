@@ -17,7 +17,7 @@ On other targets it compiles to a stub that returns
 | GDMA interrupt (EOF mark) | the stream's decision point, once per frame | a few loads and one store | `scan_lcd.c` |
 | MCPWM timer | CKV, restarted by every XLE | none per line | `scan_lcd.c` |
 | GPIO matrix | routes the signals; connects CKV only during a scan | none | `scan_lcd.c` |
-| PIE vector unit | the render and analysis kernels | the rendering itself, 32 pixels per step | `render_vector.c`, `analysis_vector.c` |
+| PIE vector unit | the render and analysis kernels | the rendering itself, 32 pixels per step | `src/arch/` |
 | GDMA async memcpy (optional) | copies transition rows from PSRAM to internal RAM | none while copying | `dma_copier.c` |
 | TPS65185 power chip (I2C) | panel rails, VCOM, faults, temperature | I2C register accesses per update | `src/power/`, board file |
 | PCNT, MCPWM capture | bring-up checks only | — | `examples/scan_bringup` |
@@ -192,22 +192,35 @@ stable. The
 
 ## PIE vector unit
 
-The ESP32-S31 has a 128-bit SIMD extension (Xespv 2.2, also called PIE),
-with eight 128-bit registers q0..q7. GCC neither auto-vectorizes for it nor
-offers intrinsics, so SQUID writes the kernels one instruction per macro
-(`src/core/pie_ops.h`). Each macro has a C model of the instruction, written
-from the Technical Reference Manual. The host tests run the kernels on the
-model and compare them with the plain C kernels. `benchmarks/kernels` checks
-on the S31 that the model matches the silicon.
+The ESP32-S31 and the ESP32-S3 each have a 128-bit SIMD unit ("PIE") with
+eight registers q0..q7. The instruction sets differ (`esp.*` on the S31's
+RISC-V cores, `ee.*` on the S3's Xtensa cores), but SQUID's kernels only need
+what both have. They are written in assembly, because GCC neither
+auto-vectorizes for these units nor offers intrinsics:
 
-**Render kernel** (`render_vector.c`): 32 transition bytes in, 8 bytes of
+| File | What |
+|---|---|
+| `src/core/simd.h` | the kernels' declarations, and `SQUID_USE_SIMD`, the one switch between assembly and plain C |
+| `src/core/simd.c` | the C functions the engine calls, the same for every chip |
+| `src/arch/esp32s3/`, `src/arch/esp32s31/` | the kernels: one folder per chip, the same function names in each |
+
+The two versions of a kernel use the same registers and steps, so a change to
+one carries over to the other. To support another chip, add a folder and name
+the chip in `simd.h`. Building with `SQUID_USE_SIMD=0` uses the plain C
+kernels everywhere.
+
+`test/run_simd_kernels.py` (part of `ctest`) runs the assembly of every chip in
+an interpreter and checks the results. `benchmarks/kernels` checks the kernels
+against plain C on the chip itself, and times them.
+
+**Render kernel** (`render_transitions_*.S`): 32 transition bytes in, 8 bytes of
 drive codes out.
 
 ```mermaid
 flowchart LR
     input["32 transition bytes<br/>(one per pixel: target and current level)"]
     widen["zip with zero:<br/>16-bit lanes"]
-    gather["4 table lookups per lane<br/>(ESP.LDXQ.32 gather)"]
+    gather["4 table lookups per lane<br/>(LDXQ.32 gather)"]
     combine["OR the four<br/>shifted codes"]
     pack["2 byte-unzips:<br/>low byte of each lane"]
     output["8 bytes of drive codes<br/>(4 pixels per byte)"]
@@ -217,12 +230,13 @@ flowchart LR
 The lookup tables hold each code already shifted to its place in the output
 byte (one table per pixel position 0..3). The kernel therefore only gathers
 and ORs: 47 vector instructions per 32 pixels, about 1.5 per pixel, against
-about 7.6 per pixel for the scalar kernel on the same core.
+about 7.6 per pixel for the scalar kernel on the S31.
 
-**Analysis kernel** (`analysis_vector.c`): 16 bytes of target image and 16 of
+**Analysis kernel** (`build_transitions_*.S`): 16 bytes of target image and 16 of
 glass state in, 32 transition bytes out, in 13 vector instructions. One
-detail: the S31's 32-bit left shift saturates (measured), so the kernel
-masks before it shifts.
+detail: the S31's 32-bit left shift saturates (measured) and the S3's right
+shift copies the sign bit, so the kernel masks before the first and after the
+second.
 
 The vector loads ignore the low address bits, so the engine uses the vector
 kernels only on 16-byte aligned buffers and falls back to the scalar kernel

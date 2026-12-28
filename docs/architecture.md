@@ -60,7 +60,7 @@ flowchart LR
     subgraph core["Portable core (src/core)"]
         engine["Update engine<br/>engine.c"]
         planner["Frame planner<br/>plan.c"]
-        kernels["Row kernels<br/>render_fast.c, render_vector.c,<br/>analysis_vector.c"]
+        kernels["Row kernels<br/>render_fast.c, simd.c,<br/>arch/"]
         waveform["Waveform tables<br/>waveform.c + third_party"]
         timing["Timing model<br/>timing.c, panel presets"]
     end
@@ -124,8 +124,8 @@ The engine compares the target image with the glass state, row by row.
   at table entries that some pixel uses.
 - With the **transition buffer** (`use_transition_buffer`), it also writes
   one byte per pixel, `(target << 4) | current`. Each frame then only has to
-  look codes up. On the S31 a vector kernel builds these bytes, 32 pixels
-  per step (see [the vector unit](hardware.md#pie-vector-unit)).
+  look codes up. A vector kernel builds these bytes, 32 pixels per step (see
+  [the vector unit](hardware.md#pie-vector-unit)).
 
 By default an update is **differential**: unchanged pixels get hold codes.
 `SQUID_UPDATE_DRIVE_ALL_PIXELS` drives every pixel in the area, for a full

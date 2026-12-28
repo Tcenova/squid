@@ -17,7 +17,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (1216 x 684 panel, called ED047TC2 or E0470A14-AF by the vendor; TPS65185 power chip). |
-| ESP32-S3 | **Planned, not working yet.** The chip has what SQUID needs: LCD_CAM, MCPWM, DMA, and vector instructions that match the ones the S31 kernels use. Still missing: the scan backend (for now a stub that returns `SQUID_ERR_UNSUPPORTED`), a board file, and the S3 version of the vector kernels, so S3 builds use the plain C kernels. The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1); nothing has run on an S3. |
+| ESP32-S3 | **Not working yet.** The vector kernels have an ESP32-S3 version, tested in an interpreter only. Still missing: the scan backend (for now a stub that returns `SQUID_ERR_UNSUPPORTED`) and a board file. The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1). |
 
 ## Layout
 
@@ -25,6 +25,7 @@ calibration.
 |---|---|
 | `include/squid/` | public headers |
 | `src/core/` | portable core: waveform access, row kernels, frame planner, update engine, timing model, panel presets; its headers (`kernels.h`, `plan.h`) are internal |
+| `src/arch/` | the vector kernels in assembly, one folder per chip |
 | `src/display.c` | the display object, on top of the parts below |
 | `src/power/` | power chip drivers (TPS65185) |
 | `src/esp32/` | code for the ESP32's own hardware: scan backend, DMA row copier |

@@ -3,8 +3,8 @@
  * header): these may change in any version.
  *
  * These portable C functions are the reference implementations. The vector
- * kernels (ESP32-S31 PIE: render_vector.c, analysis_vector.c) must produce
- * byte-identical output, and the unit tests compare against these.
+ * kernels (src/arch, called through simd.c) must produce byte-identical
+ * output, and the tests compare against these.
  *
  * Per update, a row goes through two steps:
  *   1. squid_build_transition_row: target row + glass row (both 4-bit) ->
@@ -119,9 +119,9 @@ void squid_render_transitions_scalar(const squid_phase_tables_t* tables, const u
                                    uint8_t* drive_row, int width);
 
 /**
- * Vector kernel (ESP32-S31 PIE, or its C model on the host): block_count
- * blocks of 32 pixels. `transitions` must be 16-byte aligned and `drive_row`
- * 8-byte aligned. Only call it when squid_vector_kernel_available() is true.
+ * Vector version of squid_render_transitions_scalar: block_count blocks of 32
+ * pixels. `transitions` must be 16-byte aligned and `drive_row` 8-byte
+ * aligned. Without a vector kernel it runs the plain C version.
  */
 void squid_render_transitions_vector(const squid_phase_tables_t* tables, const uint8_t* transitions,
                                    uint8_t* drive_row, int block_count);
@@ -129,13 +129,12 @@ void squid_render_transitions_vector(const squid_phase_tables_t* tables, const u
 /**
  * Vector version of squid_build_transition_row (without its "any change"
  * result): block_count blocks of 32 pixels. All three pointers must be
- * 16-byte aligned. Without a vector unit it runs the plain C version.
+ * 16-byte aligned. Without a vector kernel it runs the plain C version.
  */
 void squid_transitions_from_images_vector(const uint8_t* target, const uint8_t* glass,
                                         uint8_t* transitions, int block_count);
 
-/** True when this build has a vector kernel: the real one on a chip with PIE,
- * or the C model in a host build made with SQUID_USE_PIE_MODEL. */
+/** True when this build uses the assembly kernels in src/arch (see simd.h). */
 bool squid_vector_kernel_available(void);
 
 /**

@@ -27,12 +27,12 @@ def cmake_sources():
 
 
 def platformio_sources():
-    """The .c files that library.json's srcFilter selects."""
+    """The source files that library.json's srcFilter selects."""
     sources = set()
     for rule in json.loads((ROOT / "library.json").read_text())["build"]["srcFilter"]:
         action, pattern = re.fullmatch(r"([+-])<(.*)>", rule).groups()
         if pattern == "*":
-            matches = {path.relative_to(ROOT).as_posix() for path in ROOT.rglob("*.c")}
+            matches = {path.relative_to(ROOT).as_posix() for path in ROOT.rglob("*.[cS]")}
         else:
             matches = {path.relative_to(ROOT).as_posix() for path in ROOT.glob(pattern)}
             if not matches:

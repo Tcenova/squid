@@ -23,21 +23,26 @@ foreach(test_name IN LISTS SQUID_TESTS)
     add_test(NAME ${test_name} COMMAND ${test_name})
 endforeach()
 
-# The same kernel and engine tests, built against a copy of the core that runs
-# the ESP32-S31 vector kernel on its C instruction model (src/core/pie_ops.h).
-add_library(squid_pie_model STATIC ${SQUID_CORE_SOURCES_ABSOLUTE})
-target_include_directories(squid_pie_model PUBLIC ${SQUID_PUBLIC_INCLUDE_DIRS_ABSOLUTE})
-target_compile_definitions(squid_pie_model PRIVATE SQUID_USE_PIE_MODEL)
-add_library(squid_sim_pie_model STATIC ${SQUID_SIM_SOURCES_ABSOLUTE})
-target_link_libraries(squid_sim_pie_model PUBLIC squid_pie_model)
+# The same kernel and engine tests with SIMD on: the engine then takes the
+# vector path, and plain C stand-ins for the assembly check how it calls them.
+add_library(squid_simd STATIC ${SQUID_CORE_SOURCES_ABSOLUTE} simd_stand_in.c)
+target_include_directories(squid_simd PUBLIC ${SQUID_PUBLIC_INCLUDE_DIRS_ABSOLUTE}
+                                      PRIVATE ${SQUID_INTERNAL_INCLUDE_DIR})
+target_compile_definitions(squid_simd PRIVATE SQUID_USE_SIMD=1)
+add_library(squid_sim_simd STATIC ${SQUID_SIM_SOURCES_ABSOLUTE})
+target_link_libraries(squid_sim_simd PUBLIC squid_simd)
 
 foreach(test_name IN ITEMS test_pixels test_engine)
-    add_executable(${test_name}_pie_model ${test_name}.c synthetic_waveforms.c)
-    target_link_libraries(${test_name}_pie_model PRIVATE squid_sim_pie_model squid_waveforms)
-    target_include_directories(${test_name}_pie_model PRIVATE ${SQUID_INTERNAL_INCLUDE_DIR})
-    target_compile_options(${test_name}_pie_model PRIVATE -Wall -Wextra -Wshadow)
-    add_test(NAME ${test_name}_pie_model COMMAND ${test_name}_pie_model)
+    add_executable(${test_name}_simd ${test_name}.c synthetic_waveforms.c)
+    target_link_libraries(${test_name}_simd PRIVATE squid_sim_simd squid_waveforms)
+    target_include_directories(${test_name}_simd PRIVATE ${SQUID_INTERNAL_INCLUDE_DIR})
+    target_compile_options(${test_name}_simd PRIVATE -Wall -Wextra -Wshadow)
+    add_test(NAME ${test_name}_simd COMMAND ${test_name}_simd)
 endforeach()
+
+# The assembly kernels themselves, run in an interpreter.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME simd_kernels COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/run_simd_kernels.py)
 
 # The power chip module and the board behind its lines are ESP-IDF code; they
 # are built here against small stubs and driven with simulated chips.

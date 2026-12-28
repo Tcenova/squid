@@ -2,9 +2,7 @@
  * SQUID on-target kernel check and benchmark.
  *
  * 1. Checks that every kernel gives exactly the reference kernel's bytes on
- *    this CPU (random rows, both packings, both hold rules). For the vector
- *    kernel this also confirms that the host's C model of the PIE
- *    instructions matches the silicon.
+ *    this CPU (random rows, both packings, both hold rules).
  * 2. Counts CPU cycles per 1216-pixel row for each kernel.
  * Prints results on the console; touches no display hardware.
  *
