@@ -39,6 +39,8 @@ static const char* TAG = "squid_display";
 #define PLAUSIBLE_MAX_CELSIUS 70
 
 #define BUFFER_ALIGNMENT 16
+/* The longest data cache line of the supported chips. */
+#define CACHE_LINE_BYTES_MAX 64
 
 struct squid_display {
     const squid_board_t* board;
@@ -309,8 +311,17 @@ squid_err_t squid_display_calibrate_vcom(squid_display_t* display, int* millivol
 
 /* ---- create / destroy ---- */
 
-static uint8_t* allocate_image_memory(size_t bytes, uint32_t extra_capabilities) {
-    return heap_caps_aligned_alloc(BUFFER_ALIGNMENT, bytes, MALLOC_CAP_SPIRAM | extra_capabilities);
+static uint8_t* allocate_image_memory(size_t bytes) {
+    return heap_caps_aligned_alloc(BUFFER_ALIGNMENT, bytes, MALLOC_CAP_SPIRAM);
+}
+
+static uint8_t* allocate_frame_memory(size_t bytes) {
+    uint8_t* memory = heap_caps_aligned_alloc(BUFFER_ALIGNMENT, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_DMA);
+    if (memory) return memory;
+    /* Where the heap does not count PSRAM as DMA memory (ESP32-S3), ask for
+     * whole cache lines instead. */
+    size_t whole_lines = (bytes + CACHE_LINE_BYTES_MAX - 1) / CACHE_LINE_BYTES_MAX * CACHE_LINE_BYTES_MAX;
+    return heap_caps_aligned_alloc(CACHE_LINE_BYTES_MAX, whole_lines, MALLOC_CAP_SPIRAM);
 }
 
 static squid_err_t create_power(squid_display_t* display, const squid_display_config_t* config) {
@@ -329,9 +340,9 @@ static squid_err_t create_power(squid_display_t* display, const squid_display_co
 static squid_err_t create_engine(squid_display_t* display, int frame_buffer_count) {
     const squid_panel_timing_t* panel = display->board->panel;
     size_t pixels = (size_t)panel->width * panel->height;
-    display->glass_state = allocate_image_memory(display->image_bytes, 0);
-    display->transition_buffer = allocate_image_memory(pixels, 0);
-    display->frame_buffer = allocate_image_memory((size_t)frame_buffer_count * (pixels / 4), MALLOC_CAP_DMA);
+    display->glass_state = allocate_image_memory(display->image_bytes);
+    display->transition_buffer = allocate_image_memory(pixels);
+    display->frame_buffer = allocate_frame_memory((size_t)frame_buffer_count * (pixels / 4));
     display->white_row = heap_caps_aligned_alloc(BUFFER_ALIGNMENT, panel->width / 2u, MALLOC_CAP_8BIT);
     if (!display->glass_state || !display->transition_buffer || !display->frame_buffer || !display->white_row) {
         return SQUID_ERR_NO_MEM;
