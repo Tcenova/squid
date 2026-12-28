@@ -26,7 +26,7 @@ typedef struct {
  * A board: how its panel is wired, powered and driven. Meant to be a constant
  * (`static const` in C, `constexpr` in C++), so it stays in flash.
  */
-typedef struct {
+typedef struct squid_board {
     const squid_panel_timing_t* panel; /**< a preset (squid_timing.h) or the board's own.
                                         * The width must be a multiple of 32, and
                                         * width x height of 64. */
