@@ -17,7 +17,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (1216 x 684 panel, called ED047TC2 or E0470A14-AF by the vendor; TPS65185 power chip). |
-| ESP32-S3 | **Not working yet.** The vector kernels have an ESP32-S3 version, tested in an interpreter only. Still missing: the scan backend (for now a stub that returns `SQUID_ERR_UNSUPPORTED`) and a board file. The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1). |
+| ESP32-S3 | **Not working yet.** The vector kernels have an ESP32-S3 version, tested in an emulator only. Still missing: the scan backend (for now a stub that returns `SQUID_ERR_UNSUPPORTED`) and a board file. The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1). |
 
 ## Layout
 
