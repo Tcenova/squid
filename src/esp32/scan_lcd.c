@@ -12,8 +12,7 @@
  *     writes them. They are set by hand below.
  *   - GPIO8..15 are the direct (IO_MUX function 3) pads of LCD data 0..7
  *     (soc/io_mux_reg.h).
- *   - One pixel clock per byte with the data-only phase (no dummy byte, unlike
- *     the ESP32-S3).
+ *   - One pixel clock per byte with the data-only phase (no dummy byte).
  *
  * SPDX-License-Identifier: MIT
  */

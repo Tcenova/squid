@@ -85,8 +85,8 @@ Some details matter:
   XLE (HSYNC) far enough into the line with the HSYNC position register for
   about 400 ns of setup; CKV falls just after XLE starts. (At 20 MHz that is
   7 clocks, for 412 ns.)
-- **Data phase only.** On the S31 each pixel clock carries one byte (no
-  dummy byte as on the ESP32-S3).
+- **Data phase only.** Each pixel clock carries one byte, with no dummy byte
+  before the data.
 - **Clock gate.** The S31's LCD_CAM has a second clock gate and divider in
   its own LCD_CLOCK register that ESP-IDF 6.1 leaves at reset values (clock
   off, divide by 4). SQUID sets them itself.
