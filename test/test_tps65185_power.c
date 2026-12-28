@@ -35,6 +35,9 @@ typedef struct {
     int misread_acquisition;    /* this one (1-based; 0: none) reads wrong ... */
     double misread_millivolts;  /* ... by this much */
     int power_ups;              /* rising edges of PWRUP */
+    int temperature_celsius;    /* what the next conversion finds */
+    int conversion_polls_left;  /* TMST1 reads until the running conversion is done */
+    bool conversion_done_early; /* CONV_END still reads 1 while a conversion runs */
     int slept_while_powering;   /* WAKEUP fell with PWRUP or VCOM_CTRL still high */
     int rails_dropped_enabled;  /* rails dropped while the outputs were on */
     int64_t outputs_disabled_us;
@@ -60,6 +63,14 @@ static squid_err_t fake_read_register(void* context, uint8_t address, uint8_t* v
     (void)context;
     if (fake.registers_fail || !fake.wakeup) return SQUID_ERR_IO;
     *value_out = fake.registers[address];
+    if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && fake.conversion_polls_left > 0) {
+        *value_out = SQUID_TPS65185_TEMPERATURE_START |
+                     (fake.conversion_done_early ? SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE : 0);
+        if (--fake.conversion_polls_left == 0) {
+            fake.registers[SQUID_TPS65185_REGISTER_TEMPERATURE] = (uint8_t)fake.temperature_celsius;
+            fake.registers[address] = SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE;
+        }
+    }
     if (address == SQUID_TPS65185_REGISTER_POWER_GOOD) *value_out = fake.rails_up ? 0xFA : 0;
     if (address == SQUID_TPS65185_REGISTER_INTERRUPT_1 || address == SQUID_TPS65185_REGISTER_INTERRUPT_2) {
         fake.registers[address] = 0; /* cleared by reading */
@@ -71,6 +82,9 @@ static squid_err_t fake_write_register(void* context, uint8_t address, uint8_t v
     (void)context;
     if (fake.registers_fail || !fake.wakeup) return SQUID_ERR_IO;
     fake.registers[address] = value;
+    if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && (value & SQUID_TPS65185_TEMPERATURE_START)) {
+        fake.conversion_polls_left = 2;
+    }
     if (address == SQUID_TPS65185_REGISTER_ENABLE && (value & SQUID_TPS65185_ENABLE_STANDBY)) drop_rails();
     if (address == SQUID_TPS65185_REGISTER_VCOM_HIGH) {
         fake.vcom_floating = (value & SQUID_TPS65185_VCOM2_HIGH_IMPEDANCE) != 0;
@@ -463,6 +477,25 @@ static void test_calibration_that_loses_the_chip_keeps_the_old_vcom(void) {
 }
 
 /* The optional functions a display uses (squid_display.h). */
+/* A reading waits for its own conversion, whatever CONV_END says meanwhile. */
+static void test_temperature_is_never_the_previous_reading(void) {
+    memset(&fake, 0, sizeof(fake));
+    fake.wakeup = true;
+    const squid_tps65185_t chip = {
+        .context = NULL,
+        .read_register = fake_read_register,
+        .write_register = fake_write_register,
+    };
+    for (int done_early = 0; done_early < 2; done_early++) {
+        fake.conversion_done_early = done_early != 0;
+        fake.registers[SQUID_TPS65185_REGISTER_TEMPERATURE] = 0;
+        fake.temperature_celsius = -7;
+        int celsius = 0;
+        CHECK_EQUAL_INT(SQUID_OK, squid_tps65185_read_temperature(&chip, &celsius));
+        CHECK_EQUAL_INT(-7, celsius);
+    }
+}
+
 static void test_display_operations(void) {
     squid_tps65185_power_t* power = create_power();
     squid_power_ops_t ops = squid_tps65185_power_ops(power);
@@ -627,6 +660,7 @@ int main(void) {
     RUN_TEST(test_vcom_write_failure_keeps_the_old_vcom);
     RUN_TEST(test_calibration_finds_the_panel_vcom);
     RUN_TEST(test_calibration_that_loses_the_chip_keeps_the_old_vcom);
+    RUN_TEST(test_temperature_is_never_the_previous_reading);
     RUN_TEST(test_display_operations);
     RUN_TEST(test_create_with_display_options);
     RUN_TEST(test_example_board_creates_its_power);

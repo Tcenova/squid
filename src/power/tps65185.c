@@ -124,7 +124,12 @@ squid_err_t squid_tps65185_read_temperature(const squid_tps65185_t* chip, int* c
         uint8_t control = 0;
         result = squid_tps65185_read_register(chip, SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL, &control);
         if (result != SQUID_OK) return result;
-        if (control & SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE) break;
+        /* CONV_END also reads 1 before the conversion starts; READ_THERM clears
+         * itself only when it is over (datasheet SLVSAQ8G, TMST1 register). */
+        if (!(control & SQUID_TPS65185_TEMPERATURE_START) &&
+            (control & SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE)) {
+            break;
+        }
         if ((xTaskGetTickCount() - start) >= pdMS_TO_TICKS(TEMPERATURE_CONVERSION_TIMEOUT_MS)) {
             return SQUID_ERR_TIMING;
         }
