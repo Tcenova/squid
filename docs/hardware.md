@@ -238,9 +238,10 @@ detail: the S31's 32-bit left shift saturates (measured) and the S3's right
 shift copies the sign bit, so the kernel masks before the first and after the
 second.
 
-The vector loads ignore the low address bits, so the engine uses the vector
-kernels only on 16-byte aligned buffers and falls back to the scalar kernel
-otherwise.
+The vector loads ignore the low address bits, and the vector unit cannot
+access RTC (LP) RAM, which the heap can hand out for small blocks. So the
+engine keeps its lookup tables out of RTC RAM, and builds the transitions in
+plain C when an image is there or is not 16-byte aligned.
 
 On the S31 only core 1 has the vector unit. The first vector instruction a
 task runs binds that task to core 1, as ESP-IDF does for every coprocessor.

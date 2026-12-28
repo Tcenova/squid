@@ -8,8 +8,20 @@
 
 #include "kernels.h"
 
+#if defined(ESP_PLATFORM)
+#include "esp_memory_utils.h"
+#endif
+
 bool squid_vector_kernel_available(void) {
     return SQUID_USE_SIMD;
+}
+
+bool squid_vector_kernel_can_access(const void* buffer) {
+#if SQUID_USE_SIMD && defined(ESP_PLATFORM)
+    /* The heap can hand out RTC (LP) RAM, which the vector unit cannot access. */
+    if (esp_ptr_in_rtc_dram_fast(buffer)) return false;
+#endif
+    return SQUID_USE_SIMD && (uintptr_t)buffer % 16 == 0;
 }
 
 void squid_render_transitions_vector(const squid_phase_tables_t* tables, const uint8_t* transitions,

@@ -117,15 +117,16 @@ static bool is_aligned(const void* pointer, uintptr_t alignment) {
  * Zeroed memory for the small tables read on every frame: the engine itself
  * (its lookup and gather tables), the per-row analysis and the row table. On
  * ESP-IDF they go to internal RAM when it has room, since malloc may use
- * PSRAM, where they compete in the data cache with the image data. free()
- * releases either.
+ * PSRAM, where they compete in the data cache with the image data. The vector
+ * kernels read them, so never RTC RAM. free() releases either.
  */
 static void* allocate_fast(size_t size) {
 #if defined(ESP_PLATFORM)
-    void* memory = heap_caps_calloc(1, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-    if (memory) return memory;
-#endif
+    void* memory = heap_caps_calloc(1, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT | MALLOC_CAP_SIMD);
+    return memory ? memory : heap_caps_calloc(1, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+#else
     return calloc(1, size);
+#endif
 }
 
 /* 16-byte aligned allocation (vector loads need it). aligned_alloc wants the
@@ -436,8 +437,8 @@ static void collect_row_transitions(squid_engine_t* engine, const uint8_t* trans
  * unchanged groups inside it belong to), find the span from both ends, and
  * build the set from the bytes just written (still in the cache).
  *
- * The vector kernel writes whole 32-pixel blocks when both images are
- * 16-byte aligned (rows are then aligned too: a transition buffer needs a
+ * The vector kernel writes whole 32-pixel blocks when it can access both
+ * images (their rows are then 16-byte aligned too: a transition buffer needs a
  * width that is a multiple of 32, so image rows are multiples of 16 bytes).
  * Pixels of a block outside the area get their true transitions as well,
  * which nothing reads.
@@ -451,8 +452,8 @@ static row_span_t analyze_row_with_transitions(squid_engine_t* engine, const uin
     uint8_t* transition_row = engine->transition_buffer + (size_t)row * engine->width;
     row_span_t span = {0, 0};
 
-    bool use_vector = squid_vector_kernel_available() && is_aligned(target_image, 16) &&
-                      is_aligned(engine->glass_state, 16);
+    bool use_vector = squid_vector_kernel_can_access(target_image) &&
+                      squid_vector_kernel_can_access(engine->glass_state);
     if (use_vector) {
         const int groups_per_block = SQUID_VECTOR_PIXEL_BLOCK / SQUID_RENDER_PIXEL_GROUP;
         int first_block = area->first_group / groups_per_block;

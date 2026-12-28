@@ -137,6 +137,10 @@ void squid_transitions_from_images_vector(const uint8_t* target, const uint8_t* 
 /** True when this build uses the assembly kernels in src/arch (see simd.h). */
 bool squid_vector_kernel_available(void);
 
+/** True when the assembly kernels can work on this buffer: it is 16-byte
+ * aligned and in memory the vector unit can access. */
+bool squid_vector_kernel_can_access(const void* buffer);
+
 /**
  * Render pixels [first_pixel, end_pixel) of one row (both multiples of 8)
  * from a transition row, using the vector kernel for the 32-pixel-aligned
