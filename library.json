@@ -7,18 +7,17 @@
   "frameworks": ["arduino", "espidf"],
   "platforms": "espressif32",
   "build": {
-    "srcDir": ".",
+    "srcDir": "src",
     "includeDir": "include",
     "srcFilter": [
-      "-<*>",
-      "+<src/core/*.c>",
-      "+<src/arch/*/*.S>",
-      "+<src/display.c>",
-      "+<src/power/*.c>",
-      "+<src/esp32/*.c>",
-      "+<src/waveforms/metalio_tables.c>",
-      "+<third_party/metalio_waveforms/src/my_waveform.c>",
-      "+<third_party/metalio_waveforms/src/my_waveform_trim.c>"
+      "+<core/*.c>",
+      "+<arch/*/*.S>",
+      "+<display.c>",
+      "+<power/*.c>",
+      "+<esp32/*.c>",
+      "+<waveforms/metalio_tables.c>",
+      "+<../third_party/metalio_waveforms/src/my_waveform.c>",
+      "+<../third_party/metalio_waveforms/src/my_waveform_trim.c>"
     ],
     "flags": [
       "-I third_party/epdiy_types/include",

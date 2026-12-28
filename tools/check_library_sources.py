@@ -28,16 +28,15 @@ def cmake_sources():
 
 def platformio_sources():
     """The source files that library.json's srcFilter selects."""
+    build = json.loads((ROOT / "library.json").read_text())["build"]
+    source_dir = ROOT / build["srcDir"]
     sources = set()
-    for rule in json.loads((ROOT / "library.json").read_text())["build"]["srcFilter"]:
-        action, pattern = re.fullmatch(r"([+-])<(.*)>", rule).groups()
-        if pattern == "*":
-            matches = {path.relative_to(ROOT).as_posix() for path in ROOT.rglob("*.[cS]")}
-        else:
-            matches = {path.relative_to(ROOT).as_posix() for path in ROOT.glob(pattern)}
-            if not matches:
-                sys.exit(f"library.json: {rule} matches no file")
-        sources = sources | matches if action == "+" else sources - matches
+    for rule in build["srcFilter"]:
+        pattern = re.fullmatch(r"\+<(.*)>", rule).group(1)
+        matches = {path.resolve().relative_to(ROOT).as_posix() for path in source_dir.glob(pattern)}
+        if not matches:
+            sys.exit(f"library.json: {rule} matches no file")
+        sources |= matches
     return sources
 
 
