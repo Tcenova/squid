@@ -6,15 +6,21 @@ and rewrites DMA list entries. This page explains each peripheral SQUID uses,
 what it does there, and why. [How SQUID works](architecture.md) explains the
 update flow around them.
 
-The scan backend (`src/esp32/scan_lcd.c`) exists for the **ESP32-S31 only**.
-On other targets it compiles to a stub that returns
-`SQUID_ERR_UNSUPPORTED`, and the portable core uses its plain C kernels.
+The scan backend (`src/esp32/`) exists for the **ESP32-S31 only**. On other
+targets it compiles to a stub that returns `SQUID_ERR_UNSUPPORTED`.
+
+| File | What is in it |
+|---|---|
+| `scan_lcd.c` | the same on every chip: clocks, timing, CKV, the frame queue, the choice of the next frame |
+| `scan_feed_direct.c` | the ESP32-S31's **feed**: how a frame's rows get to LCD_CAM. The DMA reads them where they are, also in PSRAM |
+| `scan_internal.h` | the interface between the two; another chip brings its own feed |
+| `scan_chip.h` | registers and names that differ between chips |
 
 | Peripheral | Used for | CPU work | Code |
 |---|---|---|---|
 | LCD_CAM (RGB mode) | XCL, XLE, XSTL, SPV and the data bus | none per line | `scan_lcd.c` |
-| GDMA, AXI | feeds LCD_CAM from DMA lists; repeats frames | row addresses written once per rendered frame | `scan_lcd.c` |
-| GDMA interrupt (EOF mark) | the stream's decision point, once per frame | a few loads and one store | `scan_lcd.c` |
+| GDMA, AXI | feeds LCD_CAM from DMA lists; repeats frames | row addresses written once per rendered frame | `scan_feed_direct.c` |
+| GDMA interrupt (EOF mark) | the stream's decision point, once per frame | a few loads and one store | `scan_feed_direct.c` |
 | MCPWM timer | CKV, restarted by every XLE | none per line | `scan_lcd.c` |
 | GPIO matrix | routes the signals; connects CKV only during a scan | none | `scan_lcd.c` |
 | PIE vector unit | the render and analysis kernels | the rendering itself, 32 pixels per step | `src/arch/` |

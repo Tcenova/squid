@@ -6,7 +6,7 @@ board:
 | Part | Where | Board-specific? |
 |---|---|---|
 | Update engine (analysis, plan, render) | `src/core/` | no: it only sees images, a waveform and a frame sink |
-| Scan backend (LCD_CAM, GDMA, MCPWM) | `src/esp32/scan_lcd.c` | no: it takes a panel timing and a pin list |
+| Scan backend (LCD_CAM, GDMA, MCPWM) | `src/esp32/scan_*` | no: it takes a panel timing and a pin list |
 | Panel timing and waveform | `src/core/panels.c`, `third_party/` | per panel |
 | Power, output enable, pins, bus packing | a board file | yes |
 

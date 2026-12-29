@@ -1,0 +1,65 @@
+/*
+ * SQUID: names and registers that the scan backend needs and that differ between
+ * chips. scan_lcd.c has no chip branches: they go here or into the feed.
+ *
+ * About the S31's LCD_CAM block: it has a second clock gate and divider inside
+ * its own LCD_CLOCK register (clk_en, lcd_clk_sel, lcd_clkm_div_num). They
+ * reset to clock off and divide by 4 (soc/lcd_cam_struct.h), and ESP-IDF 6.1's
+ * hal/lcd_ll.h never writes them: squid_chip_open_lcd_clock_gate() does.
+ *
+ * SPDX-License-Identifier: MIT
+ */
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "esp_attr.h"
+#include "esp_clk_tree.h"
+#include "esp_err.h"
+#include "esp_private/esp_clk_tree_common.h"
+#include "hal/lcd_ll.h"
+#include "sdkconfig.h"
+#include "soc/gpio_struct.h"
+
+#if CONFIG_IDF_TARGET_ESP32S31
+
+/** The LCD_CAM interrupt for an empty FIFO. */
+#define SQUID_CHIP_LCD_UNDERRUN_EVENT LCD_LL_EVENT_UNDERRUN
+
+/** Selects LCD_CAM's core clock. Only inside PERIPH_RCC_ACQUIRE_ATOMIC. */
+#define SQUID_CHIP_SELECT_LCD_CORE_CLOCK(panel_id)                       \
+    do {                                                                 \
+        lcd_ll_select_core_clk_src((panel_id), LCD_CORE_CLK_SRC_DEFAULT); \
+        lcd_ll_set_core_clock_divider((panel_id), 2, 0, 0);              \
+    } while (0)
+
+/** Claims or releases the source of the core clock. */
+static inline esp_err_t squid_chip_enable_lcd_core_clock_source(bool enable) {
+    return esp_clk_tree_enable_src((soc_module_clk_t)LCD_CORE_CLK_SRC_DEFAULT, enable);
+}
+
+/** The gate inside LCD_CAM: on, the 160 MHz input, no further division. */
+static inline void squid_chip_open_lcd_clock_gate(lcd_cam_dev_t* lcd_device) {
+    lcd_device->lcd_clock.clk_en = 1;
+    lcd_device->lcd_clock.lcd_clk_sel = 2;
+    lcd_device->lcd_clock.lcd_clkm_div_num = 1;
+    lcd_device->lcd_clock.lcd_clkm_div_a = 0;
+    lcd_device->lcd_clock.lcd_clkm_div_b = 0;
+}
+
+/** Makes LCD_CAM take over the settings written since the last time. */
+FORCE_INLINE_ATTR void squid_chip_apply_lcd_settings(lcd_cam_dev_t* lcd_device) {
+    lcd_device->lcd_user.lcd_update_reg = 1;
+}
+
+/** The peripheral signal that the GPIO matrix sends to a pin. */
+FORCE_INLINE_ATTR uint32_t squid_chip_get_output_signal(int gpio_number) {
+    return GPIO.func_out_sel_cfg[gpio_number].out_sel;
+}
+
+FORCE_INLINE_ATTR void squid_chip_set_output_signal(int gpio_number, uint32_t signal_index) {
+    GPIO.func_out_sel_cfg[gpio_number].out_sel = signal_index;
+}
+
+#endif

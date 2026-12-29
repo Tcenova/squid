@@ -65,7 +65,7 @@ flowchart LR
         timing["Timing model<br/>timing.c, panel presets"]
     end
     subgraph esp32["ESP32 hardware (src/esp32)"]
-        scan["Scan backend<br/>scan_lcd.c"]
+        scan["Scan backend<br/>scan_lcd.c, scan_feed_*.c"]
         copier["Row copier (optional)<br/>dma_copier.c"]
     end
     board["Board: power and outputs<br/>board file, src/power"]
