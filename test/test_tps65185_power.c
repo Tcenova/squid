@@ -38,6 +38,7 @@ typedef struct {
     int temperature_celsius;    /* what the next conversion finds */
     int conversion_polls_left;  /* TMST1 reads until the running conversion is done */
     bool conversion_done_early; /* CONV_END still reads 1 while a conversion runs */
+    int64_t conversion_shows_us; /* until then TMST1 reads as after the last conversion */
     int slept_while_powering;   /* WAKEUP fell with PWRUP or VCOM_CTRL still high */
     int rails_dropped_enabled;  /* rails dropped while the outputs were on */
     int64_t outputs_disabled_us;
@@ -63,7 +64,9 @@ static squid_err_t fake_read_register(void* context, uint8_t address, uint8_t* v
     (void)context;
     if (fake.registers_fail || !fake.wakeup) return SQUID_ERR_IO;
     *value_out = fake.registers[address];
-    if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && fake.conversion_polls_left > 0) {
+    if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && stub_time_us < fake.conversion_shows_us) {
+        *value_out = SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE;
+    } else if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && fake.conversion_polls_left > 0) {
         *value_out = SQUID_TPS65185_TEMPERATURE_START |
                      (fake.conversion_done_early ? SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE : 0);
         if (--fake.conversion_polls_left == 0) {
@@ -84,6 +87,7 @@ static squid_err_t fake_write_register(void* context, uint8_t address, uint8_t v
     fake.registers[address] = value;
     if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && (value & SQUID_TPS65185_TEMPERATURE_START)) {
         fake.conversion_polls_left = 2;
+        fake.conversion_shows_us = stub_time_us + 1000;
     }
     if (address == SQUID_TPS65185_REGISTER_ENABLE && (value & SQUID_TPS65185_ENABLE_STANDBY)) drop_rails();
     if (address == SQUID_TPS65185_REGISTER_VCOM_HIGH) {
