@@ -2,8 +2,8 @@
  * SQUID: LCD_CAM + GDMA + MCPWM scan backend. See squid_scan.h for the signal
  * mapping and the line layout.
  *
- * Only the ESP32-S31 is implemented so far. Other targets build a stub that
- * reports SQUID_ERR_UNSUPPORTED, so applications still link.
+ * Implemented for the ESP32-S31 and the ESP32-S3. Other targets build a stub
+ * that reports SQUID_ERR_UNSUPPORTED, so applications still link.
  *
  * This file is the same for every chip. How a frame's rows get to LCD_CAM is in
  * the chip's feed (scan_internal.h), its registers are in scan_chip.h.
@@ -20,7 +20,7 @@
 
 #include "sdkconfig.h"
 
-#if CONFIG_IDF_TARGET_ESP32S31
+#if CONFIG_IDF_TARGET_ESP32S31 || CONFIG_IDF_TARGET_ESP32S3
 
 #include "driver/gpio.h"
 #include "esp_attr.h"
@@ -40,7 +40,7 @@
 
 static const char* TAG = "squid";
 
-/* The LCD_CAM instance and its signals. The S31 has one. */
+/* The LCD_CAM instance and its signals. Each chip has one. */
 #define LCD_PANEL_ID 0
 
 /* CKV timer resolution: 12.5 ns steps, from the 160 MHz PLL divided by 2. */
@@ -563,6 +563,8 @@ static void record_stream_stats(squid_scan_t* scan) {
     stats->late_frames = scan->late_frames;
     stats->missed_decisions = scan->missed_decisions;
     stats->late_decisions = scan->late_decisions;
+    stats->repeated_frames = scan->repeated_frames;
+    stats->last_stream_longest_refill_gap_us = scan->longest_refill_gap_us;
     stats->last_stream_frames = scan->stream_frames;
     stats->last_stream_shortest_frame_us = scan->stream_frames > 1 ? scan->shortest_frame_us : 0;
     stats->last_stream_longest_frame_us = scan->longest_frame_us;
@@ -637,6 +639,7 @@ static void start_stream(squid_scan_t* scan) {
     scan->shortest_frame_us = UINT32_MAX;
     scan->longest_frame_us = 0;
     scan->underruns_at_stream_start = scan->underruns;
+    scan->longest_refill_gap_us = 0;
     uintptr_t first_dma_item = squid_scan_feed_prepare(scan, (int)(call % SQUID_SCAN_QUEUE_SLOTS));
     scan->stream_running = true;
     lcd_ll_enable_auto_next_frame(lcd_device, true);
@@ -702,7 +705,7 @@ squid_err_t squid_scan_finish(squid_scan_t* scan) {
     scan->stats.streams++;
     record_stream_stats(scan);
     if (stream_has_underrun(scan)) {
-        ESP_LOGE(TAG, "%u FIFO underruns in %u frames: row data came too slowly, the panel got wrong data",
+        ESP_LOGE(TAG, "%u underruns in %u frames: row data came too slowly, the panel got wrong data",
                  (unsigned)(scan->underruns - scan->underruns_at_stream_start), (unsigned)scan->stream_frames);
         return SQUID_ERR_TIMING;
     }
@@ -853,7 +856,7 @@ void squid_scan_get_stats(const squid_scan_t* scan, squid_scan_stats_t* stats_ou
     if (scan && stats_out) *stats_out = scan->stats;
 }
 
-#else /* not ESP32-S31 */
+#else /* neither ESP32-S31 nor ESP32-S3 */
 
 /* Stubs: the scan backend is not implemented for this target yet. */
 

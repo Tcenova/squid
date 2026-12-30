@@ -4,7 +4,9 @@
  * scan_lcd.c has what is the same on every chip: clocks, timing, CKV, the queue
  * and the choice of the next frame. How the rows of a frame get to LCD_CAM is
  * the feed, one file per chip:
- *   - scan_feed_direct.c (ESP32-S31): the DMA reads the rows where they are.
+ *   - scan_feed_direct.c (ESP32-S31): the DMA reads the rows where they are;
+ *   - scan_feed_bounce.c (ESP32-S3): an interrupt copies them through a ring of
+ *     blocks in internal RAM.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -75,7 +77,8 @@ struct squid_scan {
      * Written by the interrupts: calls_finished (at frame ends), stream_running
      * (cleared at the stop), the playing_* fields while the stream runs.
      */
-    SemaphoreHandle_t progress; /* given whenever calls_finished or stream_running changes */
+    SemaphoreHandle_t progress; /* given whenever calls_finished or stream_running changes,
+                                   and when a frame is scanned again */
     volatile uint32_t calls_queued;
     volatile uint32_t calls_finished;
     volatile int slot_repeats[SQUID_SCAN_QUEUE_SLOTS];
@@ -100,6 +103,9 @@ struct squid_scan {
     volatile uint32_t late_frames;
     volatile uint32_t missed_decisions;
     volatile uint32_t late_decisions;
+    /* Only for a feed that copies rows (scan_feed_bounce.c). */
+    volatile uint32_t repeated_frames; /* since create */
+    uint32_t longest_refill_gap_us;    /* in this stream */
 
     squid_scan_stats_t stats;
 };

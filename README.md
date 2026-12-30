@@ -2,10 +2,9 @@
 
 **S**can-**Q**ueued **U**ltra-fast **I**nk **D**river.
 
-Raw-parallel e-paper scan driver for the ESP32-S31 (ESP-IDF), designed to keep
-the CPU out of the scan timing: frames are rendered ahead and scanned by
-LCD_CAM + DMA, with the gate clock from MCPWM. The portable core also builds
-for the ESP32-S3, but the scan backend does not exist there yet (see below).
+Raw-parallel e-paper scan driver for the ESP32-S31 and the ESP32-S3 (ESP-IDF),
+designed to keep the CPU out of the scan timing: frames are rendered ahead and
+scanned by LCD_CAM + DMA, with the gate clock from MCPWM.
 C prefix: `squid_` (macros `SQUID_`).
 
 **Status:** runs on the Metalio E-Ink4-Plus (ESP32-S31) as the display driver
@@ -17,7 +16,7 @@ calibration.
 | Chip | Status |
 |---|---|
 | ESP32-S31 | Tested on the Metalio E-Ink4-Plus (1216 x 684 panel, called ED047TC2 or E0470A14-AF by the vendor; TPS65185 power chip). |
-| ESP32-S3 | **Not working yet.** The vector kernels have an ESP32-S3 version, which ran correctly on a LilyGo T5S3. Still missing: the scan backend (for now a stub that returns `SQUID_ERR_UNSUPPORTED`) and a board file. The library, `examples/first_light` and `benchmarks/kernels` compile for it (ESP-IDF 6.1.1). |
+| ESP32-S3 | Tested on the LilyGo T5S3 (960 x 540 panel ED047TC2, TPS65185 power chip). An interrupt copies the rows to internal RAM on this chip, see [hardware accelerators](docs/hardware.md#the-esp32-s3s-feed-the-bounce-ring). The vector kernels passed `benchmarks/kernels` on it. No board file for it in the examples yet. |
 
 ## Layout
 
@@ -42,7 +41,7 @@ calibration.
 | `examples/first_light/` | ESP32-S31, Metalio E-Ink4-Plus: first panel-powered run: measure VCOM, clear to white, draw an alignment pattern |
 | `examples/scan_bringup/` | ESP32-S31, Metalio E-Ink4-Plus: scan backend checks with the panel power off |
 | `benchmarks/host_render/` | render cost on the host (ratios between versions, not target numbers) |
-| `benchmarks/kernels/` | on-target check and timing of the row kernels (ESP32-S31) |
+| `benchmarks/kernels/` | on-target check and timing of the row kernels |
 | `tools/waveform_report.c` | prints what a waveform table does to each grey level |
 | `tools/doc_data.c`, `tools/doc_figures.py` | generate the figures in `docs/figures/` from SQUID's own code |
 | `tools/check_library_sources.py` | checks that `library.json` and `CMakeLists.txt` build the same files |
@@ -199,8 +198,8 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
 
 ## Known limits
 
-- **Tested on one board with one panel.** Check another panel's timing and
-  VCOM as [adding a board](docs/adding-a-board.md) describes before powering it.
+- **Tested on one board with one panel per chip.** Check another panel's timing
+  and VCOM as [adding a board](docs/adding-a-board.md) describes before powering it.
 - **Panels:** the scan backend drives an 8-bit data bus and widths that are a
   multiple of 16 pixels. The display object needs a multiple of 32, and
   width x height a multiple of 64.
@@ -208,15 +207,27 @@ To support other hardware, see [docs/adding-a-board.md](docs/adding-a-board.md).
   camera driver; `squid_scan_create` returns `SQUID_ERR_STATE` then.
 - **No automatic light sleep while a display exists.** The CKV timer holds
   ESP-IDF's lock against it (with `CONFIG_PM_ENABLE`).
-- **ESP32-S3:** planned; no scan backend yet (see "Supported hardware").
+- **ESP32-S3: rows are copied by an interrupt.** It takes 21 % of one core while
+  every row of the T5S3's panel drives, 7 % while all of them hold. It runs on the
+  core that called `squid_scan_create`. If interrupts are off there for longer than about
+  0.7 ms (at 960 pixels and 20 MHz), rows are lost: the rest of the stream holds,
+  and the scan returns `SQUID_ERR_TIMING`.
+- **ESP32-S3: flash writes delay an update.** PSRAM cannot be read during one, so
+  the rows left out are driven by scanning the frame again. No drive is lost,
+  but dark and middle grey levels get lighter when it happens often: by 12 to
+  16 % of black to white after 80 to 90 extra frames in one update.
+- **ESP32-S3: an empty LCD FIFO is not noticed.** The chip does not report it.
+- **ESP32-S3: panel size.** A row may be up to 4,032 pixels long. A panel may have up
+  to 2,048 rows, and a frame needs more than 48 lines (three blocks).
+  `CONFIG_FREERTOS_SMP` is not supported.
 - **Private ESP-IDF parts.** The scan backend uses private ESP-IDF headers and
   the layout of its DMA list items. It checks that layout when the scan is
   created, but a newer ESP-IDF may still need changes here.
 - **Slow rendering lengthens an update.** If a frame is not ready in time, the
   scan plays a frame of holds instead. No pixel is driven too long, but the
   update takes one frame more (`late_frames` counts them).
-- **Interrupt latency.** Writing a rendered frame back from the cache goes
-  through `esp_cache_msync`, which masks interrupts on that core while it
+- **ESP32-S31: interrupt latency.** Writing a rendered frame back from the cache
+  goes through `esp_cache_msync`, which masks interrupts on that core while it
   works. Code that needs very low latency belongs on the other core.
 - **Pin levels after a stalled scan.** If the scan hardware stalls, SQUID stops
   it and returns `SQUID_ERR_TIMING` (`squid_engine_update` then returns

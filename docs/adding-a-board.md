@@ -51,7 +51,7 @@ new preset derives without errors, like the ones in `test/test_timing.c`.
 A `squid_scan_pins_t` (`include/squid/squid_scan.h`): data lines D0 first, then
 XCL, XLE, XSTL, SPV and CKV. Data lines on the chip's direct LCD pads (on the
 ESP32-S31, GPIO8..15) bypass the GPIO matrix; other pins
-are routed through it.
+are routed through it, and on the ESP32-S3 all of them.
 
 ### 3. Bus packing
 

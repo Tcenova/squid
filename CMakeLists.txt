@@ -54,6 +54,7 @@ set(SQUID_DEVICE_SOURCES
     src/power/tps65185_power.c
     src/esp32/scan_lcd.c
     src/esp32/scan_feed_direct.c
+    src/esp32/scan_feed_bounce.c
     src/esp32/dma_copier.c
     src/esp32/timer_task.c
 )

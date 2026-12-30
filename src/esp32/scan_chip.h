@@ -18,6 +18,7 @@
 #include "esp_clk_tree.h"
 #include "esp_err.h"
 #include "esp_private/esp_clk_tree_common.h"
+#include "esp_private/gdma.h"
 #include "hal/lcd_ll.h"
 #include "hal/lcd_periph.h"
 #include "sdkconfig.h"
@@ -29,6 +30,7 @@ FORCE_INLINE_ATTR void squid_chip_set_auto_next_frame(lcd_cam_dev_t* lcd_device,
     lcd_device->lcd_misc.lcd_next_frame_en = enabled;
 }
 
+/* ---- ESP32-S31 ---- */
 #if CONFIG_IDF_TARGET_ESP32S31
 
 /** The LCD_CAM interrupt for an empty FIFO. */
@@ -74,6 +76,49 @@ FORCE_INLINE_ATTR void squid_chip_set_output_signal(int gpio_number, uint32_t si
 static inline int squid_chip_get_direct_data_function(int panel_id, int bit, int gpio_number) {
     const soc_lcd_iomux_pin_desc_t* pin = &soc_lcd_rgb_iomux_descs[panel_id].data_pins[bit];
     return gpio_number == pin->gpio_num ? pin->func : -1;
+}
+
+/* ---- ESP32-S3 ---- */
+#elif CONFIG_IDF_TARGET_ESP32S3
+
+/** The S3's LCD_CAM does not report an empty FIFO. */
+#define SQUID_CHIP_LCD_UNDERRUN_EVENT 0u
+
+/** No core clock of its own: the LCD clock drives the whole block. */
+#define SQUID_CHIP_SELECT_LCD_CORE_CLOCK(panel_id) ((void)(panel_id))
+
+static inline esp_err_t squid_chip_enable_lcd_core_clock_source(bool enable) {
+    (void)enable;
+    return ESP_OK;
+}
+
+/** No second clock gate either. */
+static inline void squid_chip_open_lcd_clock_gate(lcd_cam_dev_t* lcd_device) { (void)lcd_device; }
+
+FORCE_INLINE_ATTR void squid_chip_apply_lcd_settings(lcd_cam_dev_t* lcd_device) {
+    lcd_device->lcd_user.lcd_update = 1;
+}
+
+FORCE_INLINE_ATTR uint32_t squid_chip_get_output_signal(int gpio_number) {
+    return GPIO.func_out_sel_cfg[gpio_number].func_sel;
+}
+
+FORCE_INLINE_ATTR void squid_chip_set_output_signal(int gpio_number, uint32_t signal_index) {
+    GPIO.func_out_sel_cfg[gpio_number].func_sel = signal_index;
+}
+
+/** Every data line goes through the GPIO matrix. */
+static inline int squid_chip_get_direct_data_function(int panel_id, int bit, int gpio_number) {
+    (void)panel_id;
+    (void)bit;
+    (void)gpio_number;
+    return -1;
+}
+
+/** Allocates a channel of the AHB GDMA, its interrupt safe while the cache is off. */
+static inline esp_err_t squid_chip_new_dma_channel(gdma_channel_handle_t* channel_out) {
+    gdma_channel_alloc_config_t config = {.flags.isr_cache_safe = true};
+    return gdma_new_ahb_channel(&config, channel_out, NULL);
 }
 
 #endif

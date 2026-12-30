@@ -1,26 +1,30 @@
 # Hardware accelerators
 
 SQUID keeps the CPU out of the panel timing. Peripherals generate every
-panel signal and move every byte of pixel data; the CPU only renders frames
-and rewrites DMA list entries. This page explains each peripheral SQUID uses,
-what it does there, and why. [How SQUID works](architecture.md) explains the
-update flow around them.
+panel signal and move the pixel data; the CPU only renders frames and rewrites
+DMA list entries (ESP32-S31) or copies rows to internal RAM (ESP32-S3). This page
+explains each peripheral SQUID uses, what it does there, and why.
+[How SQUID works](architecture.md) explains the update flow around them.
 
-The scan backend (`src/esp32/`) exists for the **ESP32-S31 only**. On other
-targets it compiles to a stub that returns `SQUID_ERR_UNSUPPORTED`.
+The scan backend (`src/esp32/`) exists for the **ESP32-S31** and the
+**ESP32-S3**. On other targets it compiles to a stub that returns
+`SQUID_ERR_UNSUPPORTED`.
 
 | File | What is in it |
 |---|---|
 | `scan_lcd.c` | the same on every chip: clocks, timing, CKV, the frame queue, the choice of the next frame |
 | `scan_feed_direct.c` | the ESP32-S31's **feed**: how a frame's rows get to LCD_CAM. The DMA reads them where they are, also in PSRAM |
-| `scan_internal.h` | the interface between the two; another chip brings its own feed |
+| `scan_feed_bounce.c` | the ESP32-S3's feed: an interrupt copies the rows through a ring of blocks in internal RAM. Its bookkeeping is in `bounce_ring.h` and `frame_pass.h`, which the host tests |
+| `scan_internal.h` | the interface between `scan_lcd.c` and a feed; another chip brings its own |
 | `scan_chip.h` | registers and names that differ between chips |
 
 | Peripheral | Used for | CPU work | Code |
 |---|---|---|---|
 | LCD_CAM (RGB mode) | XCL, XLE, XSTL, SPV and the data bus | none per line | `scan_lcd.c` |
-| GDMA, AXI | feeds LCD_CAM from DMA lists; repeats frames | row addresses written once per rendered frame | `scan_feed_direct.c` |
-| GDMA interrupt (EOF mark) | the stream's decision point, once per frame | a few loads and one store | `scan_feed_direct.c` |
+| GDMA, AXI (ESP32-S31) | feeds LCD_CAM from DMA lists; repeats frames | row addresses written once per rendered frame | `scan_feed_direct.c` |
+| GDMA interrupt (EOF mark, ESP32-S31) | the stream's decision point, once per frame | a few loads and one store | `scan_feed_direct.c` |
+| GDMA, AHB (ESP32-S3) | feeds LCD_CAM from a ring of blocks | none | `scan_feed_bounce.c` |
+| GDMA interrupt (end of a block, ESP32-S3) | refills the block; chooses the next frame on the way | copies up to 16 rows | `scan_feed_bounce.c` |
 | MCPWM timer | CKV, restarted by every XLE | none per line | `scan_lcd.c` |
 | GPIO matrix | routes the signals; connects CKV only during a scan | none | `scan_lcd.c` |
 | PIE vector unit | the render and analysis kernels | the rendering itself, 32 pixels per step | `src/arch/` |
@@ -29,6 +33,9 @@ targets it compiles to a stub that returns `SQUID_ERR_UNSUPPORTED`.
 | PCNT, MCPWM capture | bring-up checks only | — | `examples/scan_bringup` |
 
 ## Signal flow
+
+On the ESP32-S31 (the ESP32-S3 differs up to LCD_CAM only, see
+[its feed](#the-esp32-s3s-feed-the-bounce-ring)):
 
 ```mermaid
 flowchart LR
@@ -98,12 +105,12 @@ Some details matter:
   off, divide by 4). SQUID sets them itself.
 - **Interrupts.** A frame-end interrupt (VSYNC end) collects frame timing
   statistics and stops the stream cleanly. The same interrupt counts FIFO
-  underruns, which should never happen. If one does, the panel has received
+  underruns, which should never happen (the ESP32-S3 does not report them). If one does, the panel has received
   wrong data: the stream still ends with its all-hold frame, and the update
   returns an error (`SQUID_ERR_SINK` from the engine, `SQUID_ERR_TIMING` from
   the scan).
 
-## GDMA and the DMA lists
+## GDMA and the DMA lists (ESP32-S31)
 
 LCD_CAM gets its data from a GDMA channel on the AXI bus, which can read
 PSRAM directly. GDMA follows a **linked list** of items. Each item holds a
@@ -171,6 +178,68 @@ Frame rows usually live in PSRAM, behind the CPU's data cache. Before a frame
 is queued, `write_back_rows()` writes the rows' address ranges back to PSRAM
 (`esp_cache_msync`), merged into at most 4 ranges per frame. The DMA then
 reads what the CPU rendered.
+
+## The ESP32-S3's feed: the bounce ring
+
+The ESP32-S3's LCD_CAM has no transfer buffer, only a small FIFO, and PSRAM shares
+its bus with the flash. Read straight from PSRAM at 20 MHz, the FIFO ran empty when
+both were busy. The chip does not report that, and the rest of the image was
+shifted. So on this chip the DMA reads internal RAM only:
+
+```mermaid
+flowchart LR
+    frames["Frame buffers<br/>(PSRAM)"]
+    refill["Block-end interrupt<br/>copies rows or writes holds"]
+    subgraph ring["Internal RAM: a ring of 3 blocks"]
+        a["block A"] --> b["block B"] --> c["block C"] --> a
+    end
+    lcd["LCD_CAM"]
+    frames --> refill
+    refill -->|"the block that just ended"| ring
+    ring -->|"GDMA (AHB)"| lcd
+    lcd -.->|"end of a block"| refill
+```
+
+A block has up to 16 lines, fewer when a row is longer than 252 bytes (SQUID puts at
+most 4,032 bytes into one DMA item), and at least 4. With 960 pixels at 20 MHz a block lasts about 350 µs,
+so there are 34 interrupts per frame. The three blocks take 11.5 KB.
+
+- **The DMA items never change.** The DMA reads an item about a block before it
+  reads the rows. If each refill wrote the item's length anew, one that comes a block
+  late would be played with the old length: with a shorter block at the end of each
+  frame, the image would move by a few lines for the rest of the update, and
+  nothing would report it. So all blocks have the same length and go on from one
+  frame to the next: one block may hold the end of a frame and the start of the
+  next.
+- **The next frame** is chosen when the last line of the frame before is filled in,
+  two to three blocks (32 to 48 lines) before the panel gets there. There is no list
+  to link.
+- **Late interrupts.** Two block ends that arrive as one interrupt would leave every
+  later refill a block behind. So the interrupt asks the DMA which block ended last,
+  works out from the time how many did, and refills all of them. If the DMA has
+  already started on a block again before its refill, the panel got old rows.
+  From there on nothing is driven: the rest of the stream holds, it is counted as an
+  underrun, and the update fails (`SQUID_ERR_TIMING`).
+- **Not fail-safe while the interrupt is held up.** Until it runs again, the DMA goes
+  round the ring: the panel gets the last 48 lines over and over, drive rows among
+  them. The ESP32-S31 would play a frame of holds in that case.
+- **Flash writes** switch the cache off, and with it PSRAM. Rows that cannot be read
+  hold (0 V), and the same frame is scanned again for the rows left out, until
+  each has been driven once (`repeated_frames` counts these passes).
+- **Cache.** The copy reads through the cache the rows were rendered into, so there
+  is no write-back.
+
+What was measured on a LilyGo T5S3 (960 x 540 at 20 MHz, ESP-IDF 6.1.1, panel power
+off, the driven lines counted on a data pin):
+
+| | |
+|---|---|
+| CPU time on the core with the interrupt, all rows driving from PSRAM | 21 % |
+| CPU time, all rows holding | 7 % |
+| Interrupts off for 500 µs in the middle of a stream, 60 times | every line driven as often as asked |
+| Interrupts off for 800 µs, 60 times | 28 streams failed and reported it, 32 were exact |
+| Interrupts off for 1.1 ms, 60 times | all failed and reported it |
+| 12 streams of 60 frames during flash erases and writes | every line driven as often as asked |
 
 ## MCPWM: the gate clock
 
@@ -329,12 +398,16 @@ uses two more peripherals to measure SQUID's own output on the chip:
 
 | Interrupt | Handler | Work |
 |---|---|---|
-| GDMA EOF mark, once per frame | `on_decision_point` (IRAM) | picks the next list, rewrites one link |
-| LCD_CAM frame end, once per frame | `lcd_interrupt_handler` (IRAM) | frame timing statistics, marks finished calls (wakes the task when a slot or frame buffer is free), sets the new frame's link to all-hold until its decision, stream stop |
+| GDMA EOF mark, once per frame (ESP32-S31) | `on_decision_point` (IRAM) | picks the next list, rewrites one link |
+| GDMA end of a block, 34 per frame of 544 lines (ESP32-S3) | `on_block_end` (IRAM) | refills the block, picks the next frame |
+| LCD_CAM frame end, once per frame | `lcd_interrupt_handler` (IRAM) | frame timing statistics, marks finished calls (wakes the task when a slot or frame buffer is free), sets the new frame's link to all-hold until its decision (ESP32-S31), stream stop |
 | Async memcpy done, once per band (optional) | `on_copy_done` | counts a finished copy |
 
-Both scan interrupts are cache-safe: their code is in IRAM and their data in
+The scan interrupts are cache-safe: their code is in IRAM and their data in
 internal RAM, so they keep running while flash is being written (for example
-while a file is saved). The DMA reads frame rows from PSRAM, which on the
-ESP32-S31 has its own memory interface, separate from flash. The frame timing
-during long flash writes has not been measured yet.
+while a file is saved). On the ESP32-S31 the DMA reads frame rows from PSRAM, which
+has its own memory interface there, separate from flash; the frame timing
+during long flash writes has not been measured yet. On the ESP32-S3 a flash write
+blocks PSRAM too, so the frame is scanned again (see
+[its feed](#the-esp32-s3s-feed-the-bounce-ring)). Each frame still takes the same
+time, but the update has more of them.
