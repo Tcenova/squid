@@ -22,6 +22,12 @@
 #include "sdkconfig.h"
 #include "soc/gpio_struct.h"
 
+/** lcd_ll_enable_auto_next_frame() for an interrupt that runs while the cache
+ * may be off: without optimisation ESP-IDF's is a function in flash. */
+FORCE_INLINE_ATTR void squid_chip_set_auto_next_frame(lcd_cam_dev_t* lcd_device, bool enabled) {
+    lcd_device->lcd_misc.lcd_next_frame_en = enabled;
+}
+
 #if CONFIG_IDF_TARGET_ESP32S31
 
 /** The LCD_CAM interrupt for an empty FIFO. */
