@@ -254,7 +254,9 @@ other projects, each with its license and origin next to it:
 | `third_party/epdiy_types/` | LGPL-3.0 (declarations only, no code) |
 
 epdiy's tables are only compiled for the host tests and tools. A program that
-wants them adds `src/waveforms/epdiy_tables.c` to its own build.
+wants them adds `src/waveforms/epdiy_tables.c` to its own build, and then has to
+meet the LGPL-3.0. Among other things that means shipping its text and the text
+of the GPL-3.0 it builds on, both in `third_party/epdiy_waveforms/`.
 
 ## Conventions
 
