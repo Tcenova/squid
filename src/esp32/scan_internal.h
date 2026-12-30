@@ -143,6 +143,10 @@ void squid_scan_feed_set_rows(squid_scan_t* scan, int slot, const uint8_t* const
  * address of the DMA list item to start at. */
 uintptr_t squid_scan_feed_prepare(squid_scan_t* scan, int slot);
 
+/** Starts the LCD with lcd_ll_start(), at the end of the stream's start. A feed
+ * that counts lines from here on takes the time together with it. */
+void squid_scan_feed_start_lcd(squid_scan_t* scan);
+
 /** At the end of every frame but the last, from the LCD interrupt. In IRAM.
  * `frames_ended` counts from the start of the stream. */
 void squid_scan_feed_on_frame_end(squid_scan_t* scan, uint32_t frames_ended);

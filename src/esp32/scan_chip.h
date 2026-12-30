@@ -19,6 +19,7 @@
 #include "esp_err.h"
 #include "esp_private/esp_clk_tree_common.h"
 #include "hal/lcd_ll.h"
+#include "hal/lcd_periph.h"
 #include "sdkconfig.h"
 #include "soc/gpio_struct.h"
 
@@ -66,6 +67,13 @@ FORCE_INLINE_ATTR uint32_t squid_chip_get_output_signal(int gpio_number) {
 
 FORCE_INLINE_ATTR void squid_chip_set_output_signal(int gpio_number, uint32_t signal_index) {
     GPIO.func_out_sel_cfg[gpio_number].out_sel = signal_index;
+}
+
+/** The IO_MUX function that puts data line `bit` on `gpio_number` without the
+ * GPIO matrix, or -1 when that pin is not the line's own. */
+static inline int squid_chip_get_direct_data_function(int panel_id, int bit, int gpio_number) {
+    const soc_lcd_iomux_pin_desc_t* pin = &soc_lcd_rgb_iomux_descs[panel_id].data_pins[bit];
+    return gpio_number == pin->gpio_num ? pin->func : -1;
 }
 
 #endif

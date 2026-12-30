@@ -18,6 +18,7 @@
 #include "esp_private/gdma_link.h"
 #include "hal/axi_dma_ll.h"
 #include "hal/gdma_ll.h"
+#include "hal/lcd_ll.h"
 #include "scan_internal.h"
 
 static const char* TAG = "squid";
@@ -183,6 +184,8 @@ void IRAM_ATTR squid_scan_feed_on_frame_end(squid_scan_t* scan, uint32_t frames_
         *starting_list->tail_next_link = feed->hold_list.head;
     }
 }
+
+void squid_scan_feed_start_lcd(squid_scan_t* scan) { lcd_ll_start(scan->lcd.dev); }
 
 /* ------------------------------------------------------------------------- */
 /* Create / destroy                                                           */

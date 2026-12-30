@@ -34,7 +34,6 @@
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "hal/lcd_ll.h"
-#include "hal/lcd_periph.h"
 #include "scan_chip.h"
 #include "scan_internal.h"
 #include "soc/gpio_sig_map.h"
@@ -488,12 +487,12 @@ static squid_err_t create_gate_clock(squid_scan_t* scan) {
 static squid_err_t route_lcd_pins(squid_scan_t* scan) {
     const squid_scan_pins_t* pins = &scan->config.pins;
     const soc_lcd_rgb_signal_desc_t* signals = &soc_lcd_rgb_signals[LCD_PANEL_ID];
-    const soc_lcd_rgb_iomux_desc_t* iomux = &soc_lcd_rgb_iomux_descs[LCD_PANEL_ID];
 
     for (int bit = 0; bit < scan->config.panel->bus_width_bits; bit++) {
         int gpio_number = pins->data_gpios[bit];
-        if (gpio_number == iomux->data_pins[bit].gpio_num) {
-            RETURN_ON_ESP_ERROR(gpio_iomux_output((gpio_num_t)gpio_number, iomux->data_pins[bit].func),
+        int direct_function = squid_chip_get_direct_data_function(LCD_PANEL_ID, bit, gpio_number);
+        if (direct_function >= 0) {
+            RETURN_ON_ESP_ERROR(gpio_iomux_output((gpio_num_t)gpio_number, direct_function),
                                 "route data pin through IOMUX");
         } else {
             route_output_signal(gpio_number, signals->data_sigs[bit]);
@@ -646,7 +645,7 @@ static void start_stream(squid_scan_t* scan) {
     esp_rom_delay_us(1); /* let the DMA reach the LCD FIFO, as esp_lcd does */
     park_gate_clock(scan);
     connect_gate_clock(scan);
-    lcd_ll_start(lcd_device); /* also loads the settings (update bit) */
+    squid_scan_feed_start_lcd(scan); /* also loads the settings (update bit) */
 }
 
 squid_err_t squid_scan_queue_frame(squid_scan_t* scan, const uint8_t* const* rows, int row_count,
