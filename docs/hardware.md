@@ -16,7 +16,7 @@ The scan backend (`src/esp32/`) exists for the **ESP32-S31** and the
 | `scan_feed_direct.c` | the ESP32-S31's **feed**: how a frame's rows get to LCD_CAM. The DMA reads them where they are, also in PSRAM |
 | `scan_feed_bounce.c` | the ESP32-S3's feed: an interrupt copies the rows through a ring of blocks in internal RAM. Its bookkeeping is in `bounce_ring.h` and `frame_pass.h`, which the host tests |
 | `scan_internal.h` | the interface between `scan_lcd.c` and a feed; another chip brings its own |
-| `scan_chip.h` | registers and names that differ between chips |
+| `scan_chip.h` | registers and names that differ between chips or ESP-IDF versions |
 
 | Peripheral | Used for | CPU work | Code |
 |---|---|---|---|

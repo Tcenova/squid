@@ -1,6 +1,7 @@
 /*
  * SQUID: names and registers that the scan backend needs and that differ between
- * chips. scan_lcd.c has no chip branches: they go here or into the feed.
+ * chips or ESP-IDF versions. scan_lcd.c has no such branches: they go here or
+ * into the feed.
  *
  * About the S31's LCD_CAM block: it has a second clock gate and divider inside
  * its own LCD_CLOCK register (clk_en, lcd_clk_sel, lcd_clkm_div_num). They
@@ -17,12 +18,19 @@
 #include "esp_attr.h"
 #include "esp_clk_tree.h"
 #include "esp_err.h"
+#include "esp_idf_version.h"
 #include "esp_private/esp_clk_tree_common.h"
 #include "esp_private/gdma.h"
 #include "hal/lcd_ll.h"
-#include "hal/lcd_periph.h"
 #include "sdkconfig.h"
 #include "soc/gpio_struct.h"
+#include "soc/io_mux_reg.h"
+
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
+#include "hal/lcd_periph.h"
+#else
+#include "soc/lcd_periph.h"
+#endif
 
 /** lcd_ll_enable_auto_next_frame() for an interrupt that runs while the cache
  * may be off: without optimisation ESP-IDF's is a function in flash. */
@@ -117,8 +125,33 @@ static inline int squid_chip_get_direct_data_function(int panel_id, int bit, int
 
 /** Allocates a channel of the AHB GDMA, its interrupt safe while the cache is off. */
 static inline esp_err_t squid_chip_new_dma_channel(gdma_channel_handle_t* channel_out) {
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(6, 0, 0)
     gdma_channel_alloc_config_t config = {.flags.isr_cache_safe = true};
     return gdma_new_ahb_channel(&config, channel_out, NULL);
+#else
+    gdma_channel_alloc_config_t config = {
+        .direction = GDMA_CHANNEL_DIRECTION_TX,
+        .flags.isr_cache_safe = true,
+    };
+    return gdma_new_ahb_channel(&config, channel_out);
+#endif
 }
+
+/*
+ * ESP-IDF 5.5 (PlatformIO platforms that are still on it): the calls and names
+ * of 6.1 that it has in another form. The transfer buffer calls do nothing on
+ * the S3 in 6.1 either.
+ */
+#if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 0, 0)
+typedef __typeof__(lcd_periph_rgb_signals.panels[0]) soc_lcd_rgb_signal_desc_t;
+#define soc_lcd_rgb_signals (lcd_periph_rgb_signals.panels)
+#define lcd_ll_select_clk_src(panel_id, source) lcd_ll_select_clk_src(LCD_LL_GET_HW(panel_id), (source))
+#define lcd_ll_set_group_clock_coeff(panel_id, integer, denominator, numerator) \
+    lcd_ll_set_group_clock_coeff(LCD_LL_GET_HW(panel_id), (integer), (denominator), (numerator))
+#define lcd_ll_enable_color_convert lcd_ll_enable_rgb_yuv_convert
+#define lcd_ll_mem_set_low_power_mode(lcd_device, mode) ((void)(lcd_device))
+#define lcd_ll_mem_power_by_pmu(lcd_device) ((void)(lcd_device))
+#define lcd_ll_enable_trans_buffer(lcd_device, enable) ((void)(lcd_device))
+#endif
 
 #endif

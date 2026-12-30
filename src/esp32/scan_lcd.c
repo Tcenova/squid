@@ -841,7 +841,9 @@ void squid_scan_destroy(squid_scan_t* scan) {
     }
     if (scan->lcd_bus_clock_acquired) {
         PERIPH_RCC_RELEASE_ATOMIC(soc_lcd_rgb_signals[LCD_PANEL_ID].module, reference_count) {
-            if (reference_count == 0) lcd_ll_enable_bus_clock(LCD_PANEL_ID, false);
+            if (reference_count == 0) {
+                lcd_ll_enable_bus_clock(LCD_PANEL_ID, false); /* two statements in ESP-IDF 5.5 */
+            }
         }
     }
     if (scan->progress) vSemaphoreDelete(scan->progress);

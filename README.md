@@ -79,7 +79,8 @@ idf.py -C examples/first_light set-target esp32s31 build flash monitor
   pioarduino's (61.04.00): `test/platformio/platformio.ini` is a working setup.
 - **Requirements:** ESP-IDF 6.1.1 or newer (6.1.0 has only preview support for
   the ESP32-S31 and does not build SQUID; the pre-6.1.1 snapshot in pioarduino
-  61.04.00-RC1 does and is tested too), PSRAM enabled
+  61.04.00-RC1 does and is tested too); in PlatformIO also ESP-IDF 5.5, for the
+  ESP32-S3 only (6.1.1 and 5.5.5 both ran on the T5S3). PSRAM enabled
   (`CONFIG_SPIRAM=y`, `CONFIG_SPIRAM_USE_MALLOC=y`) for the image and frame
   buffers. The examples' `sdkconfig.defaults` show a working set.
 
