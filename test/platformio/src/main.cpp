@@ -12,7 +12,7 @@ static squid_err_t read_chip(void*, uint8_t, uint8_t*) { return SQUID_ERR_IO; }
 static squid_err_t write_chip(void*, uint8_t, uint8_t) { return SQUID_ERR_IO; }
 static squid_err_t set_lines(void*, bool, bool, bool) { return SQUID_ERR_IO; }
 static squid_err_t read_power_good(void*, bool*) { return SQUID_ERR_IO; }
-static void set_output_enable(void*, bool) {}
+static squid_err_t set_output_enable(void*, bool) { return SQUID_ERR_IO; }
 
 static squid_err_t create_power(void*, const squid_power_options_t* options, squid_power_ops_t* power_out) {
     squid_tps65185_power_config_t power_chip = {};

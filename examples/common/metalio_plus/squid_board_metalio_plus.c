@@ -110,10 +110,11 @@ static squid_err_t read_power_good(void* context, bool* power_good_out) {
 }
 
 /* squid_tps65185_power_config_t.set_output_enable */
-static void set_output_enable(void* context, bool enabled) {
+static squid_err_t set_output_enable(void* context, bool enabled) {
     (void)context;
     gpio_set_level((gpio_num_t)SQUID_METALIO_PLUS_GPIO_OUTPUT_ENABLE, enabled ? 1 : 0);
     gpio_set_level((gpio_num_t)SQUID_METALIO_PLUS_GPIO_MODE, enabled ? 1 : 0);
+    return SQUID_OK;
 }
 
 /* squid_board_t.create_power */

@@ -85,10 +85,11 @@ void squid_display_destroy(squid_display_t* display);
  * 0 = black, 15 = white), 4-byte aligned.
  *
  * When the glass state is unknown, FAST and PARTIAL become FULL or CLEAR.
- * After an error the glass state is unknown. FAST returns SQUID_ERR_NOT_FOUND
- * when a changed pixel's target is a gray level. A panel that cannot be powered
- * up returns SQUID_ERR_POWER, _TIMING or _IO, a scan that failed
- * SQUID_ERR_SINK. `stats_out` may be NULL.
+ * After an error the glass state is unknown. When it came after the power-up,
+ * the panel may show neither image, and the next update is a CLEAR. FAST
+ * returns SQUID_ERR_NOT_FOUND when a changed pixel's target is a gray level.
+ * A panel that cannot be powered up returns SQUID_ERR_POWER, _TIMING or _IO, a
+ * scan that failed SQUID_ERR_SINK. `stats_out` may be NULL.
  */
 squid_err_t squid_display_update(squid_display_t* display, const uint8_t* image, squid_refresh_t refresh,
                                  squid_display_stats_t* stats_out);

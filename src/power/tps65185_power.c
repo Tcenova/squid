@@ -99,7 +99,8 @@ static squid_err_t arm_power_timer(squid_tps65185_power_t* power, uint32_t milli
  * tries again every POWER_OFF_RETRY_MS until one gets through.
  */
 static squid_err_t power_off_locked(squid_tps65185_power_t* power) {
-    power->config.set_output_enable(power->config.context, false);
+    /* Whatever this returns, the rails have to go. */
+    (void)power->config.set_output_enable(power->config.context, false);
     esp_rom_delay_us(power->config.output_disable_us);
     squid_err_t result = set_control_lines(power, true, false, false); /* VCOM and rails down */
     if (result != SQUID_OK) {
@@ -152,10 +153,11 @@ static squid_err_t wait_power_good_pin(squid_tps65185_power_t* power, uint32_t t
 
 /* One attempt at the power-up sequence. Caller holds power_lock. */
 static squid_err_t power_on_once(squid_tps65185_power_t* power) {
-    power->config.set_output_enable(power->config.context, false);
+    squid_err_t result = power->config.set_output_enable(power->config.context, false);
+    if (result != SQUID_OK) return result; /* no rails on outputs that may be on */
 
     /* WAKEUP with PWRUP low: standby, I2C answers, no rails yet. */
-    squid_err_t result = set_control_lines(power, true, false, false);
+    result = set_control_lines(power, true, false, false);
     if (result != SQUID_OK) return result;
     delay_at_least_ms(power->config.wakeup_settle_ms);
 
@@ -274,7 +276,7 @@ squid_err_t squid_tps65185_power_create(const squid_tps65185_power_config_t* con
     if (esp_timer_create(&timer_args, &power->power_limit_timer) != ESP_OK) goto failed;
 
     /* The control lines may still hold the chip on from before a reset. */
-    power->config.set_output_enable(power->config.context, false);
+    (void)power->config.set_output_enable(power->config.context, false);
     result = set_control_lines(power, false, false, false);
     if (result != SQUID_OK) goto failed;
     *power_out = power;
@@ -370,9 +372,9 @@ done:
 }
 
 /* squid_power_ops_t.set_output_enable. */
-static void set_output_enable(void* context, bool enabled) {
+static squid_err_t set_output_enable(void* context, bool enabled) {
     squid_tps65185_power_t* power = context;
-    power->config.set_output_enable(power->config.context, enabled);
+    return power->config.set_output_enable(power->config.context, enabled);
 }
 
 /* squid_power_ops_t.set_vcom_enabled. */
@@ -490,9 +492,10 @@ static squid_err_t vcom_on_locked(squid_tps65185_power_t* power) {
 
 /* VCOM off, rails kept up. Caller holds power_lock. */
 static squid_err_t vcom_off_locked(squid_tps65185_power_t* power) {
-    power->config.set_output_enable(power->config.context, false);
+    squid_err_t result = power->config.set_output_enable(power->config.context, false);
+    if (result != SQUID_OK) return result; /* the caller powers off */
     esp_rom_delay_us(power->config.output_disable_us);
-    squid_err_t result = set_control_lines(power, true, true, false);
+    result = set_control_lines(power, true, true, false);
     if (result != SQUID_OK) return result;
     return squid_tps65185_write_register(&power->config.chip, SQUID_TPS65185_REGISTER_ENABLE,
                                          SQUID_TPS65185_ENABLE_ALL_RAILS & ~SQUID_TPS65185_ENABLE_VCOM);

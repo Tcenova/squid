@@ -101,7 +101,7 @@ static squid_err_t read_chip(void* context, uint8_t reg, uint8_t* value_out);
 static squid_err_t write_chip(void* context, uint8_t reg, uint8_t value);
 static squid_err_t set_lines(void* context, bool wakeup, bool power_up, bool vcom);
 static squid_err_t read_power_good(void* context, bool* good_out);
-static void set_output_enable(void* context, bool enabled); /* XOE and MODE */
+static squid_err_t set_output_enable(void* context, bool enabled); /* XOE and MODE */
 
 static squid_err_t get_waveforms(void* context, squid_display_waveforms_t* waveforms_out) {
     waveforms_out->full = my_panel_waveform; /* `partial` and `fast` are optional */

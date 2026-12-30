@@ -106,15 +106,20 @@ static squid_err_t power_on_locked(squid_display_t* display) {
         }
         display->powered = true;
     }
-    power->set_output_enable(power->context, true);
-    return SQUID_OK;
+    squid_err_t result = power->set_output_enable(power->context, true);
+    if (result != SQUID_OK) {
+        ESP_LOGE(TAG, "panel outputs not enabled (result %d)", (int)result);
+        power_off_locked(display);
+    }
+    return result;
 }
 
 /* After the panel was driven: starts the hold, or powers off when there is none
  * or the drive failed. */
 static void hold_or_power_off_locked(squid_display_t* display, bool succeeded) {
     const squid_power_ops_t* power = &display->power;
-    power->set_output_enable(power->context, false);
+    /* Outputs that may still be on must not stay on held rails. */
+    if (power->set_output_enable(power->context, false) != SQUID_OK) succeeded = false;
     if (succeeded && display->power_hold_ms && power->set_vcom_enabled &&
         power->set_vcom_enabled(power->context, false) == SQUID_OK &&
         esp_timer_start_once(display->power_off_timer, (uint64_t)display->power_hold_ms * 1000) == ESP_OK) {
@@ -229,7 +234,10 @@ squid_err_t squid_display_update(squid_display_t* display, const uint8_t* image,
             display->needs_full = false;
             display->needs_clear = false;
         } else if (!refused) {
-            display->needs_full = true;
+            /* Part of the waveform may have reached the panel. It then shows
+             * neither image, and a FULL would drive every pixel from a level it
+             * does not have. */
+            display->needs_clear = true;
         }
     }
     stats.duration_us = (uint32_t)(esp_timer_get_time() - start_us);
