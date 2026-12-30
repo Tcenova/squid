@@ -51,8 +51,8 @@ typedef struct squid_board {
      * reachable and switches the panel's outputs off. */
     squid_err_t (*prepare)(void* context);
     /** Optional. The panel's temperature, which selects the waveform table.
-     * Called with the panel powered. Without it, or if it fails, 25 °C is
-     * assumed. */
+     * Called with the panel powered. Without it, or until a reading succeeds,
+     * 25 °C is assumed; after that a failed reading keeps the last good one. */
     squid_err_t (*read_temperature)(void* context, int* celsius_out);
 } squid_board_t;
 

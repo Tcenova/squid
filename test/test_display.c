@@ -134,6 +134,8 @@ static void fake_destroy_power(void* context) {
 static test_waveform_t gray_waveform; /* reaches every level */
 static test_waveform_t fast_waveform; /* DU */
 static int temperature_reads;
+static int panel_celsius;
+static bool temperature_fails;
 static bool prepare_fails;
 
 static squid_err_t fake_waveforms(void* context, squid_display_waveforms_t* waveforms_out) {
@@ -150,8 +152,8 @@ static squid_err_t fake_prepare(void* context) {
 static squid_err_t fake_temperature(void* context, int* celsius_out) {
     (void)context;
     temperature_reads++;
-    *celsius_out = 3;
-    return SQUID_OK;
+    *celsius_out = panel_celsius;
+    return temperature_fails ? SQUID_ERR_IO : SQUID_OK;
 }
 
 static const squid_panel_timing_t test_panel = {.name = "test", .width = WIDTH, .height = HEIGHT, .bus_width_bits = 8};
@@ -213,6 +215,8 @@ static void reset_fakes(void) {
     power_off_failures = 0;
     driven_vcom_millivolts = measured_vcom_millivolts = 0;
     frames_scanned = temperature_reads = 0;
+    panel_celsius = 3;
+    temperature_fails = false;
     memset(black_image, 0x00, sizeof(black_image));
     memset(white_image, 0xFF, sizeof(white_image));
     test_waveform_init(&gray_waveform, SQUID_MODE_GC16, 1, 3);
@@ -360,6 +364,36 @@ static void test_full_and_clear_drive_every_pixel(void) {
     squid_display_update(display, black_image, SQUID_REFRESH_CLEAR, NULL);
     CHECK(every_net_drive_is(0)); /* to white, then to black */
     CHECK_EQUAL_INT(4 * full_frames, frames_scanned - frames_before);
+    squid_display_destroy(display);
+}
+
+/* The temperature an update uses `seconds` from now. */
+static int temperature_used_after(squid_display_t* display, int seconds) {
+    advance_time_us(seconds * 1000000LL);
+    squid_display_stats_t stats;
+    CHECK_EQUAL_INT(SQUID_OK, squid_display_update(display, white_image, SQUID_REFRESH_FAST, &stats));
+    return stats.temperature_celsius;
+}
+
+static void test_failed_temperature_reading_keeps_the_last(void) {
+    reset_fakes();
+    squid_display_t* display = create_display(&full_board, HOLD_MS);
+    squid_display_set_glass(display, white_image);
+    temperature_fails = true;
+    CHECK_EQUAL_INT(25, temperature_used_after(display, 0)); /* none yet: the default */
+    temperature_fails = false;
+    CHECK_EQUAL_INT(25, temperature_used_after(display, 4));
+    CHECK_EQUAL_INT(1, temperature_reads);
+    CHECK_EQUAL_INT(3, temperature_used_after(display, 2)); /* tried again after 5 s */
+    CHECK_EQUAL_INT(2, temperature_reads);
+
+    panel_celsius = 90; /* not plausible: a bus error */
+    CHECK_EQUAL_INT(3, temperature_used_after(display, 59));
+    CHECK_EQUAL_INT(2, temperature_reads);
+    CHECK_EQUAL_INT(3, temperature_used_after(display, 2));
+    CHECK_EQUAL_INT(3, temperature_reads);
+    panel_celsius = -4;
+    CHECK_EQUAL_INT(-4, temperature_used_after(display, 6));
     squid_display_destroy(display);
 }
 
@@ -520,6 +554,7 @@ int main(void) {
     RUN_TEST(test_power_hold);
     RUN_TEST(test_failed_power_off_is_retried);
     RUN_TEST(test_full_and_clear_drive_every_pixel);
+    RUN_TEST(test_failed_temperature_reading_keeps_the_last);
     RUN_TEST(test_minimal_power_functions);
     RUN_TEST(test_failures_are_repaired_next);
     RUN_TEST(test_outputs_that_do_not_switch);

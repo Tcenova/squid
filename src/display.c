@@ -34,6 +34,7 @@ static const char* TAG = "squid_display";
 
 #define DEFAULT_TEMPERATURE_CELSIUS 25
 #define TEMPERATURE_REFRESH_US 60000000
+#define TEMPERATURE_RETRY_US 5000000 /* after a reading that failed */
 /* Readings outside this range are taken as a bus or sensor error. */
 #define PLAUSIBLE_MIN_CELSIUS (-20)
 #define PLAUSIBLE_MAX_CELSIUS 70
@@ -65,9 +66,9 @@ struct squid_display {
     bool needs_full;  /* the next update drives every pixel */
     bool needs_clear; /* the next update clears to white first */
 
-    bool temperature_read;
-    int64_t temperature_read_us;
-    int temperature_celsius;
+    int temperature_celsius;    /* the last good reading; before one, the default */
+    int64_t temperature_due_us; /* when to read it again */
+    bool temperature_failing;   /* logged */
 };
 
 /* ---- power (callers hold power_lock) ---- */
@@ -139,20 +140,24 @@ static void power_off_timer_fired(void* context) {
 
 /* ---- updates ---- */
 
-/* The temperature to choose waveform tables for, read again now and then. */
+/* The temperature to choose waveform tables for, read again now and then. A
+ * reading that fails keeps the last good one and is tried again soon: with the
+ * default in its place, a cold panel would get a warm one's drive for a minute. */
 static int panel_temperature(squid_display_t* display) {
+    const squid_board_t* board = display->board;
     int64_t now_us = esp_timer_get_time();
-    if (!display->temperature_read || now_us - display->temperature_read_us >= TEMPERATURE_REFRESH_US) {
-        const squid_board_t* board = display->board;
-        int celsius = DEFAULT_TEMPERATURE_CELSIUS;
-        if (!board->read_temperature || board->read_temperature(board->context, &celsius) != SQUID_OK ||
-            celsius < PLAUSIBLE_MIN_CELSIUS || celsius > PLAUSIBLE_MAX_CELSIUS) {
-            celsius = DEFAULT_TEMPERATURE_CELSIUS;
-        }
-        display->temperature_read = true;
-        display->temperature_read_us = now_us;
+    if (!board->read_temperature || now_us < display->temperature_due_us) return display->temperature_celsius;
+    int celsius = 0;
+    squid_err_t result = board->read_temperature(board->context, &celsius);
+    bool good = result == SQUID_OK && celsius >= PLAUSIBLE_MIN_CELSIUS && celsius <= PLAUSIBLE_MAX_CELSIUS;
+    if (good) {
         display->temperature_celsius = celsius;
+    } else if (!display->temperature_failing) {
+        ESP_LOGE(TAG, "temperature not read (result %d, value %d): using %d C, trying again", (int)result, celsius,
+                 display->temperature_celsius);
     }
+    display->temperature_failing = !good;
+    display->temperature_due_us = now_us + (good ? TEMPERATURE_REFRESH_US : TEMPERATURE_RETRY_US);
     return display->temperature_celsius;
 }
 
@@ -246,6 +251,7 @@ squid_err_t squid_display_update(squid_display_t* display, const uint8_t* image,
     squid_scan_get_stats(display->scan, &scan_after);
     stats.filler_frames = scan_after.late_frames - scan_before.late_frames;
     stats.average_frame_us = scan_after.last_stream_average_frame_us;
+    stats.temperature_celsius = display->temperature_celsius;
     if (stats_out) *stats_out = stats;
     return result;
 }
@@ -390,6 +396,7 @@ squid_err_t squid_display_create(const squid_display_config_t* config, squid_dis
     display->power_hold_ms = config->power_hold_ms;
     display->image_bytes = (size_t)board->panel->width / 2 * board->panel->height;
     display->needs_clear = true;
+    display->temperature_celsius = DEFAULT_TEMPERATURE_CELSIUS;
 
     squid_err_t result = SQUID_ERR_NO_MEM;
     display->power_lock = xSemaphoreCreateMutex();
