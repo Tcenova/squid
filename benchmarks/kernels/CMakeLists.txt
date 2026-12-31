@@ -1,6 +1,6 @@
 # On-target kernel check and benchmark for SQUID.
 #   . ~/esp/esp-idf/export.sh
-#   idf.py -C benchmarks/kernels set-target esp32s31 build   (or esp32s3: builds, never run)
+#   idf.py -C benchmarks/kernels set-target esp32s31 build   (or esp32s3)
 # SPDX-License-Identifier: MIT
 cmake_minimum_required(VERSION 3.16)
 # The repository root is the SQUID component.

@@ -2,8 +2,8 @@
  * SQUID: LCD_CAM + GDMA + MCPWM scan backend. See squid_scan.h for the signal
  * mapping and the line layout.
  *
- * Only the ESP32-S31 is implemented so far. Other targets build a stub that
- * reports SQUID_ERR_UNSUPPORTED, so applications still link.
+ * Implemented for the ESP32-S31 and the ESP32-S3. Other targets build a stub
+ * that reports SQUID_ERR_UNSUPPORTED, so applications still link.
  *
  * This file is the same for every chip. How a frame's rows get to LCD_CAM is in
  * the chip's feed (scan_internal.h), its registers are in scan_chip.h.
@@ -20,7 +20,7 @@
 
 #include "sdkconfig.h"
 
-#if CONFIG_IDF_TARGET_ESP32S31
+#if CONFIG_IDF_TARGET_ESP32S31 || CONFIG_IDF_TARGET_ESP32S3
 
 #include "driver/gpio.h"
 #include "esp_attr.h"
@@ -34,14 +34,13 @@
 #include "esp_rom_sys.h"
 #include "esp_timer.h"
 #include "hal/lcd_ll.h"
-#include "hal/lcd_periph.h"
 #include "scan_chip.h"
 #include "scan_internal.h"
 #include "soc/gpio_sig_map.h"
 
 static const char* TAG = "squid";
 
-/* The LCD_CAM instance and its signals. The S31 has one. */
+/* The LCD_CAM instance and its signals. Each chip has one. */
 #define LCD_PANEL_ID 0
 
 /* CKV timer resolution: 12.5 ns steps, from the 160 MHz PLL divided by 2. */
@@ -488,12 +487,12 @@ static squid_err_t create_gate_clock(squid_scan_t* scan) {
 static squid_err_t route_lcd_pins(squid_scan_t* scan) {
     const squid_scan_pins_t* pins = &scan->config.pins;
     const soc_lcd_rgb_signal_desc_t* signals = &soc_lcd_rgb_signals[LCD_PANEL_ID];
-    const soc_lcd_rgb_iomux_desc_t* iomux = &soc_lcd_rgb_iomux_descs[LCD_PANEL_ID];
 
     for (int bit = 0; bit < scan->config.panel->bus_width_bits; bit++) {
         int gpio_number = pins->data_gpios[bit];
-        if (gpio_number == iomux->data_pins[bit].gpio_num) {
-            RETURN_ON_ESP_ERROR(gpio_iomux_output((gpio_num_t)gpio_number, iomux->data_pins[bit].func),
+        int direct_function = squid_chip_get_direct_data_function(LCD_PANEL_ID, bit, gpio_number);
+        if (direct_function >= 0) {
+            RETURN_ON_ESP_ERROR(gpio_iomux_output((gpio_num_t)gpio_number, direct_function),
                                 "route data pin through IOMUX");
         } else {
             route_output_signal(gpio_number, signals->data_sigs[bit]);
@@ -564,6 +563,8 @@ static void record_stream_stats(squid_scan_t* scan) {
     stats->late_frames = scan->late_frames;
     stats->missed_decisions = scan->missed_decisions;
     stats->late_decisions = scan->late_decisions;
+    stats->repeated_frames = scan->repeated_frames;
+    stats->last_stream_longest_refill_gap_us = scan->longest_refill_gap_us;
     stats->last_stream_frames = scan->stream_frames;
     stats->last_stream_shortest_frame_us = scan->stream_frames > 1 ? scan->shortest_frame_us : 0;
     stats->last_stream_longest_frame_us = scan->longest_frame_us;
@@ -638,6 +639,7 @@ static void start_stream(squid_scan_t* scan) {
     scan->shortest_frame_us = UINT32_MAX;
     scan->longest_frame_us = 0;
     scan->underruns_at_stream_start = scan->underruns;
+    scan->longest_refill_gap_us = 0;
     uintptr_t first_dma_item = squid_scan_feed_prepare(scan, (int)(call % SQUID_SCAN_QUEUE_SLOTS));
     scan->stream_running = true;
     lcd_ll_enable_auto_next_frame(lcd_device, true);
@@ -646,7 +648,7 @@ static void start_stream(squid_scan_t* scan) {
     esp_rom_delay_us(1); /* let the DMA reach the LCD FIFO, as esp_lcd does */
     park_gate_clock(scan);
     connect_gate_clock(scan);
-    lcd_ll_start(lcd_device); /* also loads the settings (update bit) */
+    squid_scan_feed_start_lcd(scan); /* also loads the settings (update bit) */
 }
 
 squid_err_t squid_scan_queue_frame(squid_scan_t* scan, const uint8_t* const* rows, int row_count,
@@ -703,7 +705,7 @@ squid_err_t squid_scan_finish(squid_scan_t* scan) {
     scan->stats.streams++;
     record_stream_stats(scan);
     if (stream_has_underrun(scan)) {
-        ESP_LOGE(TAG, "%u FIFO underruns in %u frames: row data came too slowly, the panel got wrong data",
+        ESP_LOGE(TAG, "%u underruns in %u frames: row data came too slowly, the panel got wrong data",
                  (unsigned)(scan->underruns - scan->underruns_at_stream_start), (unsigned)scan->stream_frames);
         return SQUID_ERR_TIMING;
     }
@@ -839,7 +841,9 @@ void squid_scan_destroy(squid_scan_t* scan) {
     }
     if (scan->lcd_bus_clock_acquired) {
         PERIPH_RCC_RELEASE_ATOMIC(soc_lcd_rgb_signals[LCD_PANEL_ID].module, reference_count) {
-            if (reference_count == 0) lcd_ll_enable_bus_clock(LCD_PANEL_ID, false);
+            if (reference_count == 0) {
+                lcd_ll_enable_bus_clock(LCD_PANEL_ID, false); /* two statements in ESP-IDF 5.5 */
+            }
         }
     }
     if (scan->progress) vSemaphoreDelete(scan->progress);
@@ -854,7 +858,7 @@ void squid_scan_get_stats(const squid_scan_t* scan, squid_scan_stats_t* stats_ou
     if (scan && stats_out) *stats_out = scan->stats;
 }
 
-#else /* not ESP32-S31 */
+#else /* neither ESP32-S31 nor ESP32-S3 */
 
 /* Stubs: the scan backend is not implemented for this target yet. */
 

@@ -12,6 +12,7 @@ set(SQUID_TESTS
     test_timing
     test_sim_output
     test_vcom
+    test_scan_feed
 )
 
 foreach(test_name IN LISTS SQUID_TESTS)

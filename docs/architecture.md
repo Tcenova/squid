@@ -240,6 +240,13 @@ sets the last link of the frame now starting to the all-hold list, until that
 frame's decision point chooses: if a decision point were ever missed, the DMA
 would play a 0 V frame, never an extra drive frame.
 
+The ESP32-S3 has no list per slot. An interrupt copies the rows through a ring of
+blocks in internal RAM, and its decision point is the moment it has filled in the last
+line of a frame, 32 to 48 lines before the panel gets there. The states above are the
+same, but there is no link to a hold frame to fall back on: while that interrupt is
+held up, the panel gets old lines again.
+[Hardware accelerators](hardware.md#the-esp32-s3s-feed-the-bounce-ring) explains it.
+
 If the next frame is not queued in time, the stream plays a **filler**
 frame of holds instead of pausing. A filler frame delays the update by one
 frame, but it keeps the frame period exact: no pixel is driven for longer
@@ -361,8 +368,9 @@ read it, SQUID can measure it with the power chip's kick-back measurement:
 | DMA lists, zero rows, row table, per-row analysis | grows with the row count | about 72 KB | internal RAM |
 | Tables of `squid_metalio_waveforms.h`, if used | fixed | about 9 KB | internal RAM |
 
-The DMA reads frame rows directly from PSRAM. Before a frame is queued, the
-backend writes its rows back from the CPU cache (`esp_cache_msync`).
+On the ESP32-S31 the DMA reads frame rows directly from PSRAM. Before a frame is
+queued, the backend writes its rows back from the CPU cache (`esp_cache_msync`). On
+the ESP32-S3 an interrupt reads them through the cache.
 
 ## Where the time goes
 

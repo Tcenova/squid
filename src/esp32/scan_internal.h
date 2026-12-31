@@ -4,7 +4,9 @@
  * scan_lcd.c has what is the same on every chip: clocks, timing, CKV, the queue
  * and the choice of the next frame. How the rows of a frame get to LCD_CAM is
  * the feed, one file per chip:
- *   - scan_feed_direct.c (ESP32-S31): the DMA reads the rows where they are.
+ *   - scan_feed_direct.c (ESP32-S31): the DMA reads the rows where they are;
+ *   - scan_feed_bounce.c (ESP32-S3): an interrupt copies them through a ring of
+ *     blocks in internal RAM.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -75,7 +77,8 @@ struct squid_scan {
      * Written by the interrupts: calls_finished (at frame ends), stream_running
      * (cleared at the stop), the playing_* fields while the stream runs.
      */
-    SemaphoreHandle_t progress; /* given whenever calls_finished or stream_running changes */
+    SemaphoreHandle_t progress; /* given whenever calls_finished or stream_running changes,
+                                   and when a frame is scanned again */
     volatile uint32_t calls_queued;
     volatile uint32_t calls_finished;
     volatile int slot_repeats[SQUID_SCAN_QUEUE_SLOTS];
@@ -100,6 +103,9 @@ struct squid_scan {
     volatile uint32_t late_frames;
     volatile uint32_t missed_decisions;
     volatile uint32_t late_decisions;
+    /* Only for a feed that copies rows (scan_feed_bounce.c). */
+    volatile uint32_t repeated_frames; /* since create */
+    uint32_t longest_refill_gap_us;    /* in this stream */
 
     squid_scan_stats_t stats;
 };
@@ -142,6 +148,10 @@ void squid_scan_feed_set_rows(squid_scan_t* scan, int slot, const uint8_t* const
 /** Prepares a stream that begins with `slot`; the DMA is stopped. Returns the
  * address of the DMA list item to start at. */
 uintptr_t squid_scan_feed_prepare(squid_scan_t* scan, int slot);
+
+/** Starts the LCD with lcd_ll_start(), at the end of the stream's start. A feed
+ * that counts lines from here on takes the time together with it. */
+void squid_scan_feed_start_lcd(squid_scan_t* scan);
 
 /** At the end of every frame but the last, from the LCD interrupt. In IRAM.
  * `frames_ended` counts from the start of the stream. */

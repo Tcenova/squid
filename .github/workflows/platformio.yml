@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        env: [esp32s31, esp32s3]
+        env: [esp32s31, esp32s3, esp32s3-idf5]
     steps:
       - uses: actions/checkout@v4
 
