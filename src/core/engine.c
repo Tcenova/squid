@@ -926,6 +926,7 @@ static void commit_glass_state(squid_engine_t* engine, const uint8_t* target_ima
 
 squid_err_t squid_engine_update(squid_engine_t* engine, const squid_update_request_t* request,
                             const squid_frame_sink_t* sink, squid_update_stats_t* stats_out) {
+    if (stats_out) memset(stats_out, 0, sizeof(*stats_out));
     if (!engine || !request || !request->target_image || !request->waveform) return SQUID_ERR_ARG;
     if (!is_aligned(request->target_image, 4)) return SQUID_ERR_ARG;
     if (!sink || !sink->scan_frame) return SQUID_ERR_ARG;
