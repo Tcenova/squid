@@ -3,6 +3,7 @@
  * recording sink.
  * SPDX-License-Identifier: MIT
  */
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -342,6 +343,29 @@ static void test_area_limits_driving_and_glass_state(void) {
             if (recorder.pixel_was_driven[row][pixel_index] != inside) wrong_pixels++;
             uint8_t expected_level = inside ? SQUID_LEVEL_BLACK : SQUID_LEVEL_WHITE;
             if (image_level(glass_state, row, pixel_index) != expected_level) wrong_pixels++;
+        }
+    }
+    CHECK_EQUAL_INT(0, wrong_pixels);
+    squid_engine_destroy(engine);
+}
+
+/* An area may reach past the panel, by any amount. */
+static void test_area_past_the_panel_is_cut_off(void) {
+    static uint8_t target_image[IMAGE_BYTES] __attribute__((aligned(4)));
+    memset(target_image, 0x00, sizeof(target_image));
+    squid_engine_t* engine = create_engine(SQUID_PACKING_FIRST_PIXEL_HIGH_BITS);
+    recording_sink_t recorder;
+    recording_sink_reset(&recorder, SQUID_PACKING_FIRST_PIXEL_HIGH_BITS);
+    squid_frame_sink_t sink = recording_sink(&recorder);
+    squid_rect_t area = {.left = 8, .top = 4, .width = INT_MAX, .height = INT_MAX};
+    squid_update_request_t request = make_request(target_image, SQUID_MODE_DU);
+    request.area = &area;
+    CHECK_EQUAL_INT(SQUID_OK, squid_engine_update(engine, &request, &sink, NULL));
+    int wrong_pixels = 0;
+    for (int row = 0; row < PANEL_HEIGHT; row++) {
+        for (int pixel_index = 0; pixel_index < PANEL_WIDTH; pixel_index++) {
+            bool inside = row >= 4 && pixel_index >= 8;
+            if (recorder.pixel_was_driven[row][pixel_index] != inside) wrong_pixels++;
         }
     }
     CHECK_EQUAL_INT(0, wrong_pixels);
@@ -1007,6 +1031,7 @@ static void run_suite(void) {
     RUN_TEST(test_differential_update_never_drives_unchanged_pixels);
     RUN_TEST(test_drive_all_pixels_drives_unchanged_pixels_too);
     RUN_TEST(test_area_limits_driving_and_glass_state);
+    RUN_TEST(test_area_past_the_panel_is_cut_off);
     RUN_TEST(test_no_change_scans_nothing);
     RUN_TEST(test_refused_updates_fill_in_the_stats);
     RUN_TEST(test_sink_failure_leaves_glass_state_unchanged);

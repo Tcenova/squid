@@ -276,14 +276,13 @@ static bool resolve_area(const squid_engine_t* engine, const squid_rect_t* reque
     int right = engine->width;
     int bottom = engine->height;
     if (requested) {
-        left = requested->left;
-        top = requested->top;
-        right = requested->left + requested->width;
-        bottom = requested->top + requested->height;
-        if (left < 0) left = 0;
-        if (top < 0) top = 0;
-        if (right > engine->width) right = engine->width;
-        if (bottom > engine->height) bottom = engine->height;
+        /* 64-bit: the sums may not fit an int. */
+        int64_t requested_right = (int64_t)requested->left + requested->width;
+        int64_t requested_bottom = (int64_t)requested->top + requested->height;
+        if (requested->left > left) left = requested->left;
+        if (requested->top > top) top = requested->top;
+        if (requested_right < right) right = requested_right < 0 ? 0 : (int)requested_right;
+        if (requested_bottom < bottom) bottom = requested_bottom < 0 ? 0 : (int)requested_bottom;
         if (right <= left || bottom <= top) return false;
     }
     area->first_group = left / SQUID_RENDER_PIXEL_GROUP;
