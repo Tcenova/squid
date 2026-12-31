@@ -158,7 +158,11 @@ static bool IRAM_ATTR on_decision_point(gdma_channel_handle_t channel, gdma_even
     }
     *feed->playing_list->tail_next_link = successor->head;
     feed->playing_list = successor;
-    scan->decisions++;
+    /* Made in time, so it is the decision of the frame playing now. Counted from
+     * the frames ended, because an earlier frame's interrupt may have been lost. */
+    uint32_t decisions = scan->decisions + 1;
+    uint32_t frames_started = scan->stream_frames + 1;
+    scan->decisions = decisions > frames_started ? decisions : frames_started;
     return false;
 }
 
