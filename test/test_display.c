@@ -61,6 +61,7 @@ const squid_scan_timing_t* squid_scan_get_timing(const squid_scan_t* scan) {
 static char calls[64];
 static bool power_up_fails, vcom_fails, power_faulty, power_faults_while_measuring;
 static int power_off_failures; /* the next so many fail */
+static bool outputs_not_enabled, outputs_not_disabled;
 static bool rails_up;
 static int driven_vcom_millivolts;
 static int measured_vcom_millivolts; /* 0: the measurement fails */
@@ -92,9 +93,10 @@ static squid_err_t fake_power_off(void* context) {
     rails_up = false;
     return SQUID_OK;
 }
-static void fake_output_enable(void* context, bool enabled) {
+static squid_err_t fake_output_enable(void* context, bool enabled) {
     (void)context;
     record(enabled ? 'O' : 'o');
+    return (enabled ? outputs_not_enabled : outputs_not_disabled) ? SQUID_ERR_IO : SQUID_OK;
 }
 static squid_err_t fake_check_power(void* context) {
     (void)context;
@@ -132,6 +134,8 @@ static void fake_destroy_power(void* context) {
 static test_waveform_t gray_waveform; /* reaches every level */
 static test_waveform_t fast_waveform; /* DU */
 static int temperature_reads;
+static int panel_celsius;
+static bool temperature_fails;
 static bool prepare_fails;
 
 static squid_err_t fake_waveforms(void* context, squid_display_waveforms_t* waveforms_out) {
@@ -148,8 +152,8 @@ static squid_err_t fake_prepare(void* context) {
 static squid_err_t fake_temperature(void* context, int* celsius_out) {
     (void)context;
     temperature_reads++;
-    *celsius_out = 3;
-    return SQUID_OK;
+    *celsius_out = panel_celsius;
+    return temperature_fails ? SQUID_ERR_IO : SQUID_OK;
 }
 
 static const squid_panel_timing_t test_panel = {.name = "test", .width = WIDTH, .height = HEIGHT, .bus_width_bits = 8};
@@ -207,10 +211,12 @@ static _Alignas(16) uint8_t white_image[IMAGE_BYTES];
 static void reset_fakes(void) {
     memset(calls, 0, sizeof(calls));
     scan_fails = power_up_fails = vcom_fails = power_faulty = rails_up = prepare_fails = false;
-    power_faults_while_measuring = false;
+    power_faults_while_measuring = outputs_not_enabled = outputs_not_disabled = false;
     power_off_failures = 0;
     driven_vcom_millivolts = measured_vcom_millivolts = 0;
     frames_scanned = temperature_reads = 0;
+    panel_celsius = 3;
+    temperature_fails = false;
     memset(black_image, 0x00, sizeof(black_image));
     memset(white_image, 0xFF, sizeof(white_image));
     test_waveform_init(&gray_waveform, SQUID_MODE_GC16, 1, 3);
@@ -361,6 +367,36 @@ static void test_full_and_clear_drive_every_pixel(void) {
     squid_display_destroy(display);
 }
 
+/* The temperature an update uses `seconds` from now. */
+static int temperature_used_after(squid_display_t* display, int seconds) {
+    advance_time_us(seconds * 1000000LL);
+    squid_display_stats_t stats;
+    CHECK_EQUAL_INT(SQUID_OK, squid_display_update(display, white_image, SQUID_REFRESH_FAST, &stats));
+    return stats.temperature_celsius;
+}
+
+static void test_failed_temperature_reading_keeps_the_last(void) {
+    reset_fakes();
+    squid_display_t* display = create_display(&full_board, HOLD_MS);
+    squid_display_set_glass(display, white_image);
+    temperature_fails = true;
+    CHECK_EQUAL_INT(25, temperature_used_after(display, 0)); /* none yet: the default */
+    temperature_fails = false;
+    CHECK_EQUAL_INT(25, temperature_used_after(display, 4));
+    CHECK_EQUAL_INT(1, temperature_reads);
+    CHECK_EQUAL_INT(3, temperature_used_after(display, 2)); /* tried again after 5 s */
+    CHECK_EQUAL_INT(2, temperature_reads);
+
+    panel_celsius = 90; /* not plausible: a bus error */
+    CHECK_EQUAL_INT(3, temperature_used_after(display, 59));
+    CHECK_EQUAL_INT(2, temperature_reads);
+    CHECK_EQUAL_INT(3, temperature_used_after(display, 2));
+    CHECK_EQUAL_INT(3, temperature_reads);
+    panel_celsius = -4;
+    CHECK_EQUAL_INT(-4, temperature_used_after(display, 6));
+    squid_display_destroy(display);
+}
+
 static void test_minimal_power_functions(void) {
     reset_fakes();
     squid_board_t board = full_board;
@@ -376,7 +412,7 @@ static void test_minimal_power_functions(void) {
     squid_display_destroy(display);
 }
 
-static void test_failures_drive_every_pixel_next(void) {
+static void test_failures_are_repaired_next(void) {
     reset_fakes();
     squid_display_t* display = create_display(&full_board, HOLD_MS);
     squid_display_set_glass(display, white_image);
@@ -386,13 +422,14 @@ static void test_failures_drive_every_pixel_next(void) {
     refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_ERR_SINK);
     CHECK(calls_were("+Oo-"));
     scan_fails = false;
-    CHECK_EQUAL_INT(SQUID_REFRESH_FULL, refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_OK));
+    /* The panel was driven part of the way: only a known level helps. */
+    CHECK_EQUAL_INT(SQUID_REFRESH_CLEAR, refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_OK));
     CHECK_EQUAL_INT(SQUID_REFRESH_FAST, refresh_done(display, white_image, SQUID_REFRESH_FAST, SQUID_OK));
 
     power_faulty = true; /* seen before the update, then after it */
     refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_ERR_POWER);
     power_faulty = false;
-    CHECK_EQUAL_INT(SQUID_REFRESH_FULL, refresh_done(display, black_image, SQUID_REFRESH_PARTIAL, SQUID_OK));
+    CHECK_EQUAL_INT(SQUID_REFRESH_CLEAR, refresh_done(display, black_image, SQUID_REFRESH_PARTIAL, SQUID_OK));
 
     squid_display_power_off(display);
     memset(calls, 0, sizeof(calls));
@@ -407,6 +444,35 @@ static void test_failures_drive_every_pixel_next(void) {
     memset(black_image, 0x77, sizeof(black_image));
     refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_ERR_NOT_FOUND);
     CHECK_EQUAL_INT(SQUID_REFRESH_PARTIAL, refresh_done(display, black_image, SQUID_REFRESH_PARTIAL, SQUID_OK));
+    squid_display_destroy(display);
+}
+
+/* The outputs may hang on a bus that loses a write. */
+static void test_outputs_that_do_not_switch(void) {
+    reset_fakes();
+    squid_display_t* display = create_display(&full_board, HOLD_MS);
+    squid_display_set_glass(display, white_image);
+    calls_were("p");
+
+    /* Not enabled: nothing is scanned, and nothing counts as shown. */
+    outputs_not_enabled = true;
+    refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_ERR_IO);
+    CHECK(calls_were("+O-") && !rails_up);
+    CHECK_EQUAL_INT(0, frames_scanned);
+    int millivolts = 0;
+    measured_vcom_millivolts = 2100;
+    CHECK_EQUAL_INT(SQUID_ERR_IO, squid_display_calibrate_vcom(display, &millivolts));
+    CHECK(calls_were("+O-"));
+    outputs_not_enabled = false;
+    CHECK_EQUAL_INT(SQUID_REFRESH_FULL, refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_OK));
+    CHECK(calls_were("+Oov"));
+
+    /* Not disabled: the image is shown, but the rails are not held. */
+    outputs_not_disabled = true;
+    CHECK_EQUAL_INT(SQUID_REFRESH_FAST, refresh_done(display, white_image, SQUID_REFRESH_FAST, SQUID_OK));
+    CHECK(calls_were("VOo-") && !rails_up);
+    outputs_not_disabled = false;
+    CHECK_EQUAL_INT(SQUID_REFRESH_FAST, refresh_done(display, black_image, SQUID_REFRESH_FAST, SQUID_OK));
     squid_display_destroy(display);
 }
 
@@ -488,8 +554,10 @@ int main(void) {
     RUN_TEST(test_power_hold);
     RUN_TEST(test_failed_power_off_is_retried);
     RUN_TEST(test_full_and_clear_drive_every_pixel);
+    RUN_TEST(test_failed_temperature_reading_keeps_the_last);
     RUN_TEST(test_minimal_power_functions);
-    RUN_TEST(test_failures_drive_every_pixel_next);
+    RUN_TEST(test_failures_are_repaired_next);
+    RUN_TEST(test_outputs_that_do_not_switch);
     RUN_TEST(test_vcom_calibration);
     RUN_TEST(test_invalid_boards);
     squid_sim_panel_free(&sim_panel);

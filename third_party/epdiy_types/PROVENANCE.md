@@ -3,7 +3,8 @@
 `include/boards/common/display/epdiy/epd_internals.h` holds epdiy's declarations of the waveform
 data types (`EpdWaveformPhases`, `EpdWaveformMode`, `EpdWaveformTempInterval`, `EpdWaveform`) and
 the names of its tables, from `src/epd_internals.h` of the epdiy project
-(https://github.com/vroland/epdiy, LGPL-3.0, `LICENSE.epdiy`).
+(https://github.com/vroland/epdiy, LGPL-3.0, `LICENSE.epdiy`; the GPL-3.0 it builds on is
+`../epdiy_waveforms/COPYING.GPL-3.0`).
 
 It is **not** a verbatim copy. squid's version keeps only those declarations and gives the structs
 tags so squid's headers can forward-declare them; the memory layout is unchanged. The long include

@@ -19,7 +19,9 @@ Checked against every version in upstream vroland/epdiy's history (clone at `42c
 
 ## License
 
-epdiy is **LGPL-3.0** (upstream `LICENSE`, copied here as `LICENSE.epdiy`). These tables are
+epdiy is **LGPL-3.0** (upstream `LICENSE`, copied here as `LICENSE.epdiy`). The LGPL-3.0 adds
+permissions to the GPL-3.0, whose text is next to it (`COPYING.GPL-3.0`); a program that contains
+these tables has to come with both (LGPL-3.0 section 4b). These tables are
 epdiy-generated data and are LGPL-3.0, Metalio's modified `epdiy_ED047TC2.h` included: a
 modified LGPL file stays LGPL. The Metalio repository's own license note says the same, and that
 its root MIT license does not re-license epdiy-derived code.

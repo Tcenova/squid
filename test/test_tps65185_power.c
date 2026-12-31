@@ -30,7 +30,7 @@ typedef struct {
     bool rails_up;
     bool vcom_floating;
     double backplane_millivolts;
-    bool lines_fail, registers_fail, power_good_fails;
+    bool lines_fail, registers_fail, power_good_fails, output_disable_fails;
     int acquisitions;           /* kick-back readings taken */
     int misread_acquisition;    /* this one (1-based; 0: none) reads wrong ... */
     double misread_millivolts;  /* ... by this much */
@@ -38,6 +38,7 @@ typedef struct {
     int temperature_celsius;    /* what the next conversion finds */
     int conversion_polls_left;  /* TMST1 reads until the running conversion is done */
     bool conversion_done_early; /* CONV_END still reads 1 while a conversion runs */
+    int64_t conversion_shows_us; /* until then TMST1 reads as after the last conversion */
     int slept_while_powering;   /* WAKEUP fell with PWRUP or VCOM_CTRL still high */
     int rails_dropped_enabled;  /* rails dropped while the outputs were on */
     int64_t outputs_disabled_us;
@@ -63,7 +64,9 @@ static squid_err_t fake_read_register(void* context, uint8_t address, uint8_t* v
     (void)context;
     if (fake.registers_fail || !fake.wakeup) return SQUID_ERR_IO;
     *value_out = fake.registers[address];
-    if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && fake.conversion_polls_left > 0) {
+    if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && stub_time_us < fake.conversion_shows_us) {
+        *value_out = SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE;
+    } else if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && fake.conversion_polls_left > 0) {
         *value_out = SQUID_TPS65185_TEMPERATURE_START |
                      (fake.conversion_done_early ? SQUID_TPS65185_TEMPERATURE_CONVERSION_DONE : 0);
         if (--fake.conversion_polls_left == 0) {
@@ -84,6 +87,7 @@ static squid_err_t fake_write_register(void* context, uint8_t address, uint8_t v
     fake.registers[address] = value;
     if (address == SQUID_TPS65185_REGISTER_TEMPERATURE_CONTROL && (value & SQUID_TPS65185_TEMPERATURE_START)) {
         fake.conversion_polls_left = 2;
+        fake.conversion_shows_us = stub_time_us + 1000;
     }
     if (address == SQUID_TPS65185_REGISTER_ENABLE && (value & SQUID_TPS65185_ENABLE_STANDBY)) drop_rails();
     if (address == SQUID_TPS65185_REGISTER_VCOM_HIGH) {
@@ -123,10 +127,12 @@ static squid_err_t fake_read_power_good(void* context, bool* power_good_out) {
     return SQUID_OK;
 }
 
-static void fake_set_output_enable(void* context, bool enabled) {
+static squid_err_t fake_set_output_enable(void* context, bool enabled) {
     (void)context;
+    if (!enabled && fake.output_disable_fails) return SQUID_ERR_IO;
     if (fake.outputs_enabled && !enabled) fake.outputs_disabled_us = stub_time_us;
     fake.outputs_enabled = enabled;
+    return SQUID_OK;
 }
 
 /* Null frames at 85 Hz: a driven backplane follows VCOM, a floating one drifts. */
@@ -342,6 +348,25 @@ static void test_vcom_switch_failures_power_off(void) {
 }
 
 /* Updates in quick succession must not run into the limit, a hung task must. */
+/* Outputs that may still be on: no rails on them, no rails held, and rails that
+ * are up come down all the same. */
+static void test_outputs_that_stay_on(void) {
+    squid_tps65185_power_t* power = create_power();
+    squid_power_ops_t ops = squid_tps65185_power_ops(power);
+    fake.output_disable_fails = true;
+    CHECK_EQUAL_INT(SQUID_ERR_IO, ops.power_on(ops.context));
+    CHECK_EQUAL_INT(0, fake.power_ups);
+    fake.output_disable_fails = false;
+    CHECK_EQUAL_INT(SQUID_OK, ops.power_on(ops.context));
+    CHECK_EQUAL_INT(SQUID_OK, ops.set_output_enable(ops.context, true));
+    fake.output_disable_fails = true;
+    CHECK_EQUAL_INT(SQUID_ERR_IO, ops.set_output_enable(ops.context, false));
+    CHECK_EQUAL_INT(SQUID_ERR_IO, ops.set_vcom_enabled(ops.context, false));
+    CHECK(!fake.rails_up && !squid_tps65185_power_is_powered(power));
+    fake.output_disable_fails = false;
+    squid_tps65185_power_destroy(power);
+}
+
 static void test_vcom_switching_restarts_the_time_limit(void) {
     squid_tps65185_power_t* power = create_power();
     squid_power_ops_t ops = squid_tps65185_power_ops(power);
@@ -652,6 +677,7 @@ int main(void) {
     RUN_TEST(test_time_limit_switches_the_panel_off);
     RUN_TEST(test_vcom_off_while_the_rails_are_held);
     RUN_TEST(test_vcom_switch_failures_power_off);
+    RUN_TEST(test_outputs_that_stay_on);
     RUN_TEST(test_vcom_switching_restarts_the_time_limit);
     RUN_TEST(test_fault_powers_off);
     RUN_TEST(test_power_off_falls_back_to_the_standby_bit);

@@ -92,7 +92,7 @@ and the longest time the display may keep the panel powered. The functions:
 |---|---|
 | `power_on` | bring up the rails and VCOM in the power chip's order, wait until every rail reports good, and leave the outputs disabled. If it fails, leave the panel unpowered. |
 | `power_off` | disable the outputs first, then drop VCOM and the rails. Always safe to call, also when already off. Return an error if the rails may still be up: the display then calls it again until it succeeds. |
-| `set_output_enable` | drive the source drivers' output enable (XOE) and the gate drivers' MODE. |
+| `set_output_enable` | drive the source drivers' output enable (XOE) and the gate drivers' MODE. Return an error if the lines may not have changed: when enabling, the update then fails instead of counting as shown. |
 | `check_power` | return `SQUID_ERR_POWER` if the panel is off or the power chip has reported a fault since the last check, powering off in that case. May be NULL if the board cannot tell. |
 | `set_vcom_enabled` | off: disable the outputs, then switch VCOM off, with the rails kept up. On: switch VCOM on and leave the outputs disabled. Optional: without it, the rails are not held between updates. |
 | `set_vcom_millivolts`, `measure_vcom` | drive a VCOM, and measure the panel's. Optional: without them, calibration is not supported. |

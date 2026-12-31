@@ -462,10 +462,8 @@ void app_main(void) {
     if (FIRST_LIGHT_TEST == 2 || FIRST_LIGHT_VCOM_MILLIVOLTS == 0) {
         result = power.power_on(power.context);
         take_status_snapshot("power on (VCOM)", 0);
-        if (result == SQUID_OK) {
-            power.set_output_enable(power.context, true);
-            result = run_vcom_calibration(scan);
-        }
+        if (result == SQUID_OK) result = power.set_output_enable(power.context, true);
+        if (result == SQUID_OK) result = run_vcom_calibration(scan);
         if (result != SQUID_OK) {
             printf("VCOM not measured (result %d): nothing is drawn\n", result);
         }
@@ -475,8 +473,8 @@ void app_main(void) {
         result = power.power_on(power.context);
         printf("power on: result %d after %.1f ms\n", result, (esp_timer_get_time() - power_start) / 1000.0);
         take_status_snapshot("after power on", 0);
+        if (result == SQUID_OK) result = power.set_output_enable(power.context, true);
         if (result == SQUID_OK) {
-            power.set_output_enable(power.context, true);
             take_status_snapshot("outputs enabled", 0);
             result = run_update(engine, scan, white, "clear to white");
         }
@@ -494,8 +492,8 @@ void app_main(void) {
         vTaskDelay(pdMS_TO_TICKS(8000));
         result = power.power_on(power.context);
         take_status_snapshot("power on (image 2)", 0);
+        if (result == SQUID_OK) result = power.set_output_enable(power.context, true);
         if (result == SQUID_OK) {
-            power.set_output_enable(power.context, true);
             paint_left_columns_black(white); /* reuse the buffer */
             result = run_update(engine, scan, white, "image 2: left columns black");
         }

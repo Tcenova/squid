@@ -101,7 +101,7 @@ static squid_err_t read_chip(void* context, uint8_t reg, uint8_t* value_out);
 static squid_err_t write_chip(void* context, uint8_t reg, uint8_t value);
 static squid_err_t set_lines(void* context, bool wakeup, bool power_up, bool vcom);
 static squid_err_t read_power_good(void* context, bool* good_out);
-static void set_output_enable(void* context, bool enabled); /* XOE and MODE */
+static squid_err_t set_output_enable(void* context, bool enabled); /* XOE and MODE */
 
 static squid_err_t get_waveforms(void* context, squid_display_waveforms_t* waveforms_out) {
     waveforms_out->full = my_panel_waveform; /* `partial` and `fast` are optional */
@@ -254,7 +254,9 @@ other projects, each with its license and origin next to it:
 | `third_party/epdiy_types/` | LGPL-3.0 (declarations only, no code) |
 
 epdiy's tables are only compiled for the host tests and tools. A program that
-wants them adds `src/waveforms/epdiy_tables.c` to its own build.
+wants them adds `src/waveforms/epdiy_tables.c` to its own build, and then has to
+meet the LGPL-3.0. Among other things that means shipping its text and the text
+of the GPL-3.0 it builds on, both in `third_party/epdiy_waveforms/`.
 
 ## Conventions
 

@@ -146,7 +146,7 @@ squid_scan_next_t IRAM_ATTR squid_scan_choose_next_frame(squid_scan_t* scan) {
         return SQUID_SCAN_NEXT_CALL;
     }
     if (end_requested) {
-        lcd_ll_enable_auto_next_frame(scan->lcd.dev, false);
+        squid_chip_set_auto_next_frame(scan->lcd.dev, false);
         squid_chip_apply_lcd_settings(scan->lcd.dev);
         scan->stop_at_frame_end = true;
     } else {
