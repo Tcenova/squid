@@ -347,7 +347,6 @@ static void test_vcom_switch_failures_power_off(void) {
     squid_tps65185_power_destroy(power);
 }
 
-/* Updates in quick succession must not run into the limit, a hung task must. */
 /* Outputs that may still be on: no rails on them, no rails held, and rails that
  * are up come down all the same. */
 static void test_outputs_that_stay_on(void) {
@@ -367,6 +366,7 @@ static void test_outputs_that_stay_on(void) {
     squid_tps65185_power_destroy(power);
 }
 
+/* Updates in quick succession must not run into the limit, a hung task must. */
 static void test_vcom_switching_restarts_the_time_limit(void) {
     squid_tps65185_power_t* power = create_power();
     squid_power_ops_t ops = squid_tps65185_power_ops(power);
